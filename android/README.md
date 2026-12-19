@@ -1,0 +1,90 @@
+# Luma Galaxy para Android (teléfono y tablet)
+
+Port táctil del mismo código del juego que la versión de Windows, en una
+ carpeta aparte (`android/`): la versión de Windows no cambia.
+
+## Qué es
+
+- `libgame.so`: el juego y el renderizador vgx (OpenGL ES 3 / GLES sobre el
+  driver del dispositivo), el mismo código que en Windows.
+- `libmain.so`: un lanzador mínimo (`NativeActivity`) que reserva la ventana
+  de direcciones de 32 bits del juego y carga `libgame.so` en `0x98000000`.
+- `libreserve.so`: se precarga con `wrap.sh` para reservar esa ventana antes
+  de que Android coloque sus heaps.
+- Los controles táctiles usan los PNG de botones del jugador (A, B, C, Z,
+  start, salto-giro, cruceta y joystick), convertidos a texturas al compilar.
+- El icono de la aplicación sale de `icon.png` (en la raíz del repositorio):
+  al compilar se generan las versiones mdpi…xxxhdpi.
+
+## Compilar
+
+Requiere el JDK 17, el SDK de Android (platform 34, build-tools 34.0.0) y el
+NDK 27.2. Por defecto se buscan en `C:\Users\Personal\Android`; se puede
+cambiar con la variable `LUMA_ANDROID_DIR`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build-android.ps1
+```
+
+El APK sale en `android\build\LumaGalaxy-android.apk`.
+
+## Instalar los datos del juego
+
+El APK no incluye datos de Nintendo. La propia app los instala en el teléfono,
+sin necesidad de un PC: al abrirla sin datos aparece el **instalador**, que pide
+tu copia de Super Mario Galaxy en formato **ISO**, la lee con su propio lector
+de discos de Wii, extrae los archivos y los convierte con el mismo conversor de
+la versión de Windows (Python va incluido en el APK).
+
+- Todo queda en `/storage/emulated/0/LumaGalaxy` (`game`, `saves`, `logs`), una
+  carpeta visible desde el explorador de archivos y que la versión de Windows
+  también puede usar copiándola a `build\`.
+- Hacen falta unos 10 GB libres; la imagen extraída se borra al terminar.
+- La primera vez Android pide el permiso «Acceso a todos los archivos» para
+  poder escribir en esa carpeta. Si lo niegas, la app puede usar su
+  almacenamiento privado, pero entonces la carpeta no será visible.
+- Los formatos comprimidos (RVZ, WIA, GCZ, CISO) y WBFS todavía se extraen con
+  la versión de Windows; el instalador del teléfono pide una ISO.
+
+También puedes copiar los datos ya convertidos a mano:
+
+```powershell
+adb push build\game  /sdcard/LumaGalaxy/game
+adb push build\saves /sdcard/LumaGalaxy/saves
+```
+
+La app espera:
+
+```
+/sdcard/LumaGalaxy/game/sys/fst.bin      (y el resto de sys/)
+/sdcard/LumaGalaxy/game/files/...        (textos, escenarios, películas)
+/sdcard/LumaGalaxy/saves/                (partidas; se crea sola)
+/sdcard/LumaGalaxy/options.ini           (ajustes; se crea sola)
+```
+
+## Instalar el APK
+
+```powershell
+adb install -r android\build\LumaGalaxy-android.apk
+adb shell monkey -p com.lumagalaxy.port 1
+```
+
+El APK es `debuggable` y lleva `wrap.sh` a propósito: Android solo ejecuta
+`wrap.sh` en apps depurables con las librerías nativas extraídas.
+
+## Controles
+
+- **Joystick izquierdo**: mover a Mario (stick del Nunchuk, y la inclinación en
+  los niveles que se controlan inclinando).
+- **Cruceta**: direcciones del mando (menús).
+- **A**: saltar / confirmar.
+- **B**: agacharse / volver.
+- **C**: abrir Opciones en el menú de pausa.
+- **Z**: agacharse (Z del Nunchuk).
+- **Estrella (salto-giro)**: girar.
+- **+ (start)**: pausa.
+- **Tocar la imagen**: apunta el puntero del mando; un toque hace clic (y un
+  pulso corto de A para los menús). Arrastrar mueve el puntero.
+
+Los ajustes de imagen y del juego (resolución interna, antialiasing, idioma,
+volúmenes) están en Opciones dentro del menú de pausa, igual que en Windows.

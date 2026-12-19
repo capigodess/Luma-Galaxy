@@ -1,0 +1,32 @@
+# Build outputs
+/build/
+/.build/
+/android/build/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Game data and test artifacts (never commit Nintendo data)
+*.rvz
+*.iso
+*.wbfs
+*.gcm
+*.ciso
+_disc/
+_device/
+_ref/
+/game/
+/saves/
+*.log
+build-log*.txt
+cook-log.txt
+extract-log.txt
+
+# Local screenshots and art sources
+/*.png
+
+# Third-party binaries the build does not use
+source/third_party/sdl2.zip
+source/third_party/sdl2x/
+*.pdb

@@ -1,1 +1,55 @@
-# Luma-Galaxy
+# Luma Galaxy
+
+Port propio de **Super Mario Galaxy** para Windows y Android, construido sobre
+una decompilación del juego. El proyecto no incluye ni distribuye datos de
+Nintendo: el jugador aporta su propia imagen del disco y el instalador la
+convierte en el formato que usa el port.
+
+## Estado
+
+- **PC (Windows)**: render OpenGL/GLES3 a través de ANGLE sobre Direct3D 11.
+  Ventana de 1152x660, sin Vulkan.
+- **Android**: paquete `com.lumagalaxy.port`, `NativeActivity`, Android 8.0
+  (API 26) o superior, orientación horizontal. El APK incluye el conversor
+  (Python embebido) para instalar el juego desde la ISO del propio teléfono.
+
+## Estructura
+
+```
+source/            Código del port de PC y de la capa de plataforma compartida
+  decomp/          Código decompilado del juego
+  platform/        Capa de plataforma (GX/GLES, audio, entrada, ajustes...)
+  third_party/     ANGLE y SDL2
+  windows/         Arranque y ventana de Windows
+android/           Proyecto Android (Java + código nativo + recursos)
+tools/             Scripts de compilación y conversión de datos
+```
+
+## Compilar en Windows
+
+Requisitos: Visual Studio 2022 (herramientas C++), LLVM/Clang, CMake y Ninja.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build.ps1
+```
+
+El resultado queda en `build\LumaGalaxy.exe`. En el primer arranque el
+instalador pide la imagen del disco del juego.
+
+## Compilar en Android
+
+Requisitos: JDK 17, Android SDK 34 y NDK 27.2.12479018 (por defecto en
+`C:\Users\Personal\Android`; se puede cambiar con `-Toolchain` o la variable
+`LUMA_ANDROID_DIR`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build-android.ps1
+```
+
+El APK se genera en `android\build\LumaGalaxy-android.apk`.
+
+## Aviso legal
+
+Este proyecto no está afiliado a Nintendo. No se incluyen ROMs, imágenes de
+disco, modelos, texturas, sonidos ni ningún otro recurso propiedad de Nintendo.
+Para usarlo necesitas una copia legal del juego.
