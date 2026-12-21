@@ -1,4 +1,5 @@
 #include "Game/NPC/TicoFat.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/Camera/CameraTargetArg.hpp"
 #include "Game/Demo/AstroDemoFunction.hpp"
 #include "Game/Effect/MultiEmitter.hpp"
@@ -538,6 +539,7 @@ void TicoFat::disappear(bool a1) {
     }
 
     if (a1) {
+        PortAchievements::OnLumaFed();
         if (_1EC != -1) {
             MR::addStarPieceGivingToTicoSeed(_1EC, _1E4);
         }

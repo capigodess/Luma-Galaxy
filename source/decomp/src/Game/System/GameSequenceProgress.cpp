@@ -1,4 +1,5 @@
 #include "Game/System/GameSequenceProgress.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/LiveActor/Nerve.hpp"
 #include "Game/Screen/PlayerMissLeft.hpp"
 #include "Game/System/FindingLuigiEventScheduler.hpp"
@@ -76,6 +77,8 @@ void GameSequenceProgress::update() {
         mPlayerMissLeft->movement();
         mPlayerMissLeft->calcAnim();
     }
+
+    PortAchievements::Tick();
 }
 
 void GameSequenceProgress::draw() {
@@ -325,6 +328,8 @@ void GameSequenceProgress::updateGameDataBeforeChangeScene() {
 }
 
 void GameSequenceProgress::resetGameDataAfterChangeScene(const GalaxyMoveArgument& rMoveArg) {
+    PortAchievements::OnGalaxyEnter(rMoveArg.mStageName, rMoveArg.mScenarioNo, rMoveArg.mMoveType == 5);
+
     s32 starPieceNum = GameDataFunction::getStarPieceNum();
     s32 last1upStarPieceNum = GameDataFunction::getLast1upStarPieceNum();
 

@@ -1,4 +1,5 @@
 #include "Game/Player/MarioRabbit.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioConst.hpp"
@@ -81,6 +82,7 @@ void MarioRabbit::forceJump() {
 }
 
 void MarioRabbit::impact() {
+    PortAchievements::OnHopperBounce();
     if (!getPlayer()->mDrawStates._10) {
         if (_18.length() > 2.0f * mActor->getConst().getTable()->mRabbitMoveSpeed) {
             _18.setLength(2.0f * mActor->getConst().getTable()->mRabbitMoveSpeed);

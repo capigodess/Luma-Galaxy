@@ -1,4 +1,5 @@
 #include "Game/Enemy/KariKariDirector.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/LiveActor/HitSensor.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/Map/HitInfo.hpp"
@@ -1254,6 +1255,8 @@ void Mario::procJump(bool a1) {
             connectRatio = static_cast< f32 >(_3BC) / 45.0f;
         }
     }
+
+    PortAchievements::OnAirJump();
 
     if (a1) {
         initJumpParam();

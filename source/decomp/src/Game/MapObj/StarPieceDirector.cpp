@@ -1,4 +1,5 @@
 #include "Game/MapObj/StarPieceDirector.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/LiveActor/HitSensor.hpp"
 #include "Game/LiveActor/Nerve.hpp"
 #include "Game/MapObj/StarPiece.hpp"
@@ -220,6 +221,7 @@ bool StarPieceDirector::gotByPlayer() {
     }
 
     MR::addStarPiece(1);
+    PortAchievements::OnStarBit(1);
     MR::startSystemSE("SE_SY_STAR_PIECE_GET");
 
     mQueueNewGetSound = true;
@@ -438,6 +440,8 @@ bool StarPieceShooter::shoot() {
     if (deadStarPiece == nullptr) {
         return false;
     }
+
+    PortAchievements::OnPointerUsed();
 
     pSensor = _90;
 

@@ -12,6 +12,11 @@ convierte en el formato que usa el port.
 - **Android**: paquete `com.lumagalaxy.port`, `NativeActivity`, Android 8.0
   (API 26) o superior, orientación horizontal. El APK incluye el conversor
   (Python embebido) para instalar el juego desde la ISO del propio teléfono.
+  Incluye overlay táctil configurable (tamaño, opacidad, posición y geometría de
+  cada grupo de controles) en Opciones.
+- **Logros**: 50 logros propios del port, con notificaciones y un panel de Logros
+  accesible desde el menú de pausa (junto al icono de Opciones), guardados en
+  `achievements.json` dentro de la carpeta de partidas.
 
 ## Estructura
 

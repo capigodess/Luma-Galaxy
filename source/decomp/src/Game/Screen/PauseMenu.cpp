@@ -16,10 +16,6 @@
 #include "Game/Util/SequenceUtil.hpp"
 #include "Game/Util/SoundUtil.hpp"
 
-#include <cstring>
-
-#include <nw4r/lyt/pane.h>
-
 namespace {
     const s32 cBackSequenceFadeFrame = 90;
 
@@ -45,152 +41,28 @@ extern "C" void port_options_control(int selecting);
 extern "C" void port_options_draw(void);
 extern "C" void port_options_open(void);
 extern "C" int port_options_is_open(void);
+// The achievements panel (platform/src/port/achievements_ui.cpp): the second extra pause-menu button.
+extern "C" void port_ach_ui_open(void);
+extern "C" int port_ach_turnSelecting(void);
+extern "C" void port_ach_control(int selecting);
+extern "C" void port_ach_draw(void);
+extern "C" int port_ach_is_open(void);
+// The pause menu's two top-left icon buttons (platform/src/port/pause_icons.cpp).
+extern "C" int port_pointer_norm(float* x, float* y);
+extern "C" int port_pause_icons_hit(float normX, float normY, float screenWidth, float screenHeight);
+extern "C" void port_pause_icons_draw(float screenWidth, float screenHeight, int hover, float alpha);
+extern "C" void port_pause_icons_play_appear(void);
+extern "C" void port_pause_icons_play_disappear(void);
+extern "C" void port_pause_icons_update(void);
+extern "C" void port_pause_icons_reset(void);
+// win_main.cpp / android_touch.cpp: the left mouse button or a screen tap, edge-latched until read.
+extern "C" int win_pointer_pressed(void);
 
 namespace {
-// The pause menu's buttons, shared by the game's two and the port's third: a little smaller than the layout's 1:1 size, and
-// moved so the three of them sit centred on screen. Scaling "BackButton" scales the buttons, their art and their text; the
-// button animations only touch NBackUp/NBackDown below it, so this survives them.
-const f32 cPauseButtonScale = 0.86f;
-const f32 cPauseButtonOffsetX = -16.0f;                             // layout units; the group sits a little right of centre
-const f32 cPauseButtonOffsetY = 43.0f;                              // layout units, up (the layout's y grows upwards)
-const f32 cPauseButtonSpacing = 97.0f * cPauseButtonScale;          // between two buttons once scaled
-
-void fitPauseButtons(LayoutActor* pActor) {
-    nw4r::lyt::Pane* pPane = MR::getPane(pActor, "BackButton");
-    if (pPane == nullptr) {
-        return;
-    }
-    pPane->mScale.x *= cPauseButtonScale;
-    pPane->mScale.y *= cPauseButtonScale;
-    pPane->mTranslate.x += cPauseButtonOffsetX;
-    pPane->mTranslate.y += cPauseButtonOffsetY;
-}
-
-// The pause menu's third button, "Opciones": the game has only two (Back and Quit), so this is a second instance of the
-// PauseMenu layout with everything but the Back button hidden. It is the same panes, materials and button animations as the
-// two native buttons (no new art), moved under them with a follow offset, and it uses a ButtonPaneController for the stock
-// pointer hover and decide animations.
-class PauseMenuOptionsButton : public LayoutActor {
-public:
-    PauseMenuOptionsButton()
-        : LayoutActor("PauseMenuOptionsButton", true), mCtrl(nullptr), mOffset(0.0f, cPauseButtonSpacing), mResetPending(false),
-          mHiddenForOptions(false) {
-    }
-
-    void initButton() {
-        initLayoutManager("PauseMenu", 1);
-        fitPauseButtons(this);
-
-        // Keep only the BackButton subtree (it holds both native buttons and their shine).
-        nw4r::lyt::Pane* pRoot = MR::getRootPane(this);
-        if (pRoot != nullptr) {
-            nw4r::lyt::PaneList& rChildren = pRoot->GetChildList();
-            for (nw4r::lyt::PaneList::Iterator it = rChildren.GetBeginIter(); it != rChildren.GetEndIter(); ++it) {
-                if (std::strcmp(it->mName, "BackButton") != 0) {
-                    it->SetVisible(false);
-                }
-            }
-        }
-
-        // Of the two buttons, only the lower one ("Quit") becomes "Opciones"; its shine follows it.
-        MR::hidePaneRecursive(this, "NBackUp");
-        MR::hidePaneRecursive(this, "ButtonShine1");
-        MR::setTextBoxMessageRecursive(this, "NBackDown", L"Opciones");
-
-        // Below the two native buttons (the layout is 608x456: 77 units is about one button's spacing on screen).
-        MR::createAndAddPaneCtrl(this, "BackButton", 1);
-        MR::setFollowPos(&mOffset, this, "BackButton");
-        MR::setFollowTypeAdd(this, "BackButton");
-
-        MR::connectToSceneLayoutOnPause(this);
-
-        mCtrl = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
-        // The native buttons stay put after being chosen (the menu handles the action), so the third does the same.
-        mCtrl->_22 = false;
-    }
-
-    void appear() {
-        LayoutActor::appear();
-        if (mCtrl != nullptr) {
-            mCtrl->appear();
-        }
-        mResetPending = false;
-    }
-
-    void kill() {
-        if (mCtrl != nullptr) {
-            mCtrl->forceToHide();
-        }
-        MR::hidePane(this, "NBackDown");
-        MR::hidePane(this, "ButtonShine2");
-        LayoutActor::kill();
-    }
-
-    // The pause menu plays the stock "ButtonEnd" on its own two buttons when it closes (Back or Quit); the third button
-    // runs the same animation so it leaves with them instead of staying on screen until the menu is killed.
-    void disappear() {
-        if (mCtrl != nullptr) {
-            mCtrl->disappear();
-        }
-    }
-
-    bool isHidden() const {
-        return mCtrl == nullptr || mCtrl->isHidden();
-    }
-
-    // Called once a frame from PauseMenu::control, beside the two native controllers: updating it from here (and not from the
-    // actor's own control()) keeps the stock hover/decide animation at exactly one step a frame.
-    void updateButton() {
-        if (mCtrl != nullptr) {
-            mCtrl->update();
-        }
-
-        // The options panel covers the screen while it is open; the button leaves with the stock "ButtonEnd" (like the
-        // pause menu's other two) and comes back with "ButtonAppear" once the panel closes.
-        if (port_options_is_open() != 0) {
-            if (!mHiddenForOptions) {
-                mHiddenForOptions = true;
-                mResetPending = false;
-                if (mCtrl != nullptr) {
-                    mCtrl->disappear();
-                }
-            }
-            return;
-        }
-        if (mHiddenForOptions) {
-            mHiddenForOptions = false;
-            if (mCtrl != nullptr) {
-                mCtrl->appear();
-            }
-        }
-        if (mResetPending) {
-            mCtrl->forceToWait();
-            mResetPending = false;
-        }
-    }
-
-    bool isPointingTrigger() const {
-        return mCtrl != nullptr && mCtrl->isPointingTrigger();
-    }
-
-    bool trySelect() {
-        if (mCtrl == nullptr || !mCtrl->trySelect()) {
-            return false;
-        }
-        mResetPending = true;
-        return true;
-    }
-
-private:
-    ButtonPaneController* mCtrl;
-    TVec2f mOffset;
-    bool mResetPending;
-    bool mHiddenForOptions;
-};
-
-PauseMenuOptionsButton* sOptionsButton = nullptr;
-// True while the Options screen is up: the pause menu's own pieces leave the stage instead of blinking out.
+// True while the Options/Achievements panel is up: the pause menu's own pieces leave the stage instead of blinking out.
 bool sButtonsHiddenForOptions = false;
+// Which top-left icon the pointer was over last turn, so entering one plays the pause buttons' hover sound once.
+int sIconHover = 0;
 // 0 while the pause menu is fully shown, 1 when it has made room for the Options screen. The buttons use their own stock
 // "ButtonEnd"; the stage title and the counters have no "End" data in this layout, so their pane alpha follows this value.
 f32 sOptionsHideT = 0.0f;
@@ -238,9 +110,10 @@ PauseMenu::PauseMenu()
 void PauseMenu::init(const JMapInfoIter& rIter) {
     initLayoutManager("PauseMenu", 1);
 #ifdef TARGET_PC
-    fitPauseButtons(this);
     sButtonsHiddenForOptions = false;
     sOptionsHideT = 0.0f;
+    sIconHover = 0;
+    port_pause_icons_reset();
 #endif
     MR::createAndAddPaneCtrl(this, "BG", 1);
     MR::createAndAddPaneCtrl(this, "PicStagebase", 1);
@@ -300,11 +173,6 @@ void PauseMenu::init(const JMapInfoIter& rIter) {
         MR::hidePaneRecursive(this, "LetterButton");
     }
 
-#ifdef TARGET_PC
-    sOptionsButton = new PauseMenuOptionsButton();
-    sOptionsButton->initButton();
-#endif
-
     initNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
 }
 
@@ -338,15 +206,14 @@ void PauseMenu::appear() {
         _24->appear();
     }
 
-#ifdef TARGET_PC
-    if (sOptionsButton != nullptr) {
-        sOptionsButton->appear();
-    }
-#endif
-
     if (MR::isOnLuigiHiding()) {
         _38->appear();
     }
+
+#ifdef TARGET_PC
+    // The two top-left icons come in with the same stock "ButtonAppear" as the native buttons.
+    port_pause_icons_play_appear();
+#endif
 
     setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
     LayoutActor::appear();
@@ -381,22 +248,32 @@ void PauseMenu::draw() const {
 #ifdef TARGET_PC
     port_settings_panel_draw(_38 != nullptr && !_38->isHidden() ? 1 : 0);
     port_options_draw();
+    port_ach_draw();
+
+    // The two icon buttons in the top-left corner stay over the pause menu while it waits for a choice. Their
+    // appear/exit animation (the stock ButtonAppear/ButtonEnd) decides whether they are on screen.
+    if (isNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting))) {
+        const float screenWidth = static_cast<float>(MR::getScreenWidth());
+        const float screenHeight = static_cast<float>(MR::getScreenHeight());
+        float pointerX = 0.0f, pointerY = 0.0f;
+        port_pointer_norm(&pointerX, &pointerY);
+        const int hover = port_pause_icons_hit(pointerX, pointerY, screenWidth, screenHeight);
+        port_pause_icons_draw(screenWidth, screenHeight, hover, 1.0f);
+    }
 #endif
 }
 
 void PauseMenu::kill() {
-#ifdef TARGET_PC
-    if (sOptionsButton != nullptr) {
-        sOptionsButton->kill();
-    }
-#endif
     LayoutActor::kill();
 #ifdef TARGET_PC
     port_vr_pause_menu(0);
     port_zoom_menu(0);
     port_options_control(0);
+    port_ach_control(0);
     sButtonsHiddenForOptions = false;
     sOptionsHideT = 0.0f;
+    sIconHover = 0;
+    port_pause_icons_reset();
 #endif
 
     if (_54) {
@@ -418,25 +295,23 @@ void PauseMenu::control() {
         _38->update();
     }
 
-#ifdef TARGET_PC
-    if (sOptionsButton != nullptr) {
-        sOptionsButton->updateButton();
-    }
-#endif
-
     mStageTitleOffset.y = 39.0f;
 #ifdef TARGET_PC
     // The VR layer shows its settings panel while the buttons take input.
     port_vr_pause_menu(isNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting)));
     port_zoom_menu(isNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting)));
     port_options_control(isNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting)));
-    // The Options screen takes the pause menu's place. Everything that leaves does so with an animation: the two native
-    // buttons and "Opciones" play their stock "ButtonEnd"; the stage title and the counters fade over the same few frames,
-    // so nothing blinks out. Closing plays it backwards (the buttons come back with "ButtonAppear").
-    if (port_options_is_open() != 0) {
+    port_ach_control(isNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting)));
+    port_pause_icons_update();
+    // The Options screen takes the pause menu's place. Everything that leaves does so with an animation: the native
+    // buttons play their stock "ButtonEnd"; the stage title and the counters fade over the same few frames, so nothing
+    // blinks out. Closing plays it backwards (the buttons come back with "ButtonAppear").
+    if (port_options_is_open() != 0 || port_ach_is_open() != 0) {
+        sIconHover = 0;
         if (!sButtonsHiddenForOptions) {
             sButtonsHiddenForOptions = true;
             sOptionsHideT = 0.0f;
+            port_pause_icons_play_disappear();
             _20->disappear();
 
             if (_24 != nullptr) {
@@ -461,6 +336,7 @@ void PauseMenu::control() {
         // Back in the pause menu: the buttons come back at once with their stock "ButtonAppear", the HUD fades back in.
         if (sButtonsHiddenForOptions) {
             sButtonsHiddenForOptions = false;
+            port_pause_icons_play_appear();
             _20->appear();
 
             if (_24 != nullptr) {
@@ -560,15 +436,37 @@ void PauseMenu::exeSelecting() {
     if (port_options_turnSelecting()) {
         return;
     }
-    if (sOptionsButton != nullptr && sOptionsButton->trySelect()) {
-        MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM", -1, -1);
-        port_options_open();
+    if (port_ach_turnSelecting()) {
         return;
+    }
+
+    // The two top-left icon buttons: a click/tap on the icon, or the A button while the pointer is over it.
+    {
+        const float screenWidth = static_cast<float>(MR::getScreenWidth());
+        const float screenHeight = static_cast<float>(MR::getScreenHeight());
+        float pointerX = 0.0f, pointerY = 0.0f;
+        port_pointer_norm(&pointerX, &pointerY);
+        const int hover = port_pause_icons_hit(pointerX, pointerY, screenWidth, screenHeight);
+        if (hover != sIconHover) {
+            sIconHover = hover;
+            if (hover != 0) {
+                MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM", -1, -1);
+            }
+        }
+        const bool clicked = win_pointer_pressed() != 0;
+        if (hover != 0 && (clicked || MR::testCorePadTriggerA(0))) {
+            MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM", -1, -1);
+            if (hover == 1) {
+                port_options_open();
+            } else {
+                port_ach_ui_open();
+            }
+            return;
+        }
     }
 #endif
     bool isPointingTrigger = _20->isPointingTrigger() || (_24 != nullptr && _24->isPointingTrigger()) ||
-                             (!(_38 == nullptr || _38->isHidden()) && _38->isPointingTrigger()) ||
-                             (sOptionsButton != nullptr && sOptionsButton->isPointingTrigger());
+                             (!(_38 == nullptr || _38->isHidden()) && _38->isPointingTrigger());
 
     if (isPointingTrigger) {
         MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM", -1, -1);
@@ -644,24 +542,12 @@ void PauseMenu::exeDisappear() {
         if (!b) {
             _38->disappear();
         }
-
-#ifdef TARGET_PC
-        if (sOptionsButton != nullptr) {
-            sOptionsButton->disappear();
-        }
-#endif
     }
 
     if (isPaneAnimStoppedWithoutButton() && _20->isHidden() && (_24 == nullptr || _24->isHidden())) {
         bool b = _38 == nullptr || _38->isHidden();
 
         if (b) {
-#ifdef TARGET_PC
-            // Wait for "Opciones" too: it runs the same "ButtonEnd" as the other two.
-            if (sOptionsButton != nullptr && !sOptionsButton->isHidden()) {
-                return;
-            }
-#endif
             kill();
         }
     }

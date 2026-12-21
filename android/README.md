@@ -88,3 +88,35 @@ El APK es `debuggable` y lleva `wrap.sh` a propósito: Android solo ejecuta
 
 Los ajustes de imagen y del juego (resolución interna, antialiasing, idioma,
 volúmenes) están en Opciones dentro del menú de pausa, igual que en Windows.
+En el menú de pausa, los dos iconos de arriba a la izquierda abren **Opciones**
+y **Logros**; también se pueden elegir con A sobre ellos.
+
+### Overlay táctil
+
+Opciones incluye además, solo en Android, una entrada **Overlay táctil** que abre
+una página propia con todos los ajustes del mando en pantalla, una descripción de
+la fila seleccionada y una vista previa que cambia en vivo. Se maneja con
+Arriba/Abajo (elegir fila), Izquierda/Derecha, A o tocando las flechas de cada
+fila (cambiar valor) y B, Volver o el botón de atrás para salir.
+
+- **Opacidad** (`touch_opacity`): transparencia de los botones, 10 %–100 %.
+- **Tamaño general** (`touch_scale`): escala de todos los controles, 50 %–150 %.
+- **Posición X** / **Posición Y** (`touch_pos_x`, `touch_pos_y`): desplazamiento
+  de todos los controles, −25 %–+25 % del lado corto de la pantalla.
+- **Tamaño del joystick**, **de la cruceta**, **de botones** y **de Start**
+  (`touch_joy_size`, `touch_dpad_size`, `touch_button_size`, `touch_start_size`):
+  tamaño de cada grupo por separado, 60 %–150 %.
+- **Separación entre botones** (`touch_button_gap`): distancia entre A, B, C, Z y
+  Spin, 60 %–150 %.
+- **Recorrido del stick** (`touch_stick_travel`): cuánto se mueve la palanca al
+  inclinarla, 25 %–100 %.
+- **Bloque izquierdo X/Y** (`touch_left_x`, `touch_left_y`) y **Bloque derecho
+  X/Y** (`touch_right_x`, `touch_right_y`): desplazamiento independiente del
+  stick + cruceta y de los botones + Start, −25 %–+25 %.
+
+Todos los controles se recolocan alrededor de las esquinas y se limitan al área
+visible para que ninguno pueda quedar fuera de la pantalla. Mientras la página
+Overlay táctil está abierta, el overlay real se oculta y los toques se usan para
+manejar la propia página y la vista previa. Los valores se guardan en
+`/sdcard/LumaGalaxy/options.ini` y se aplican al momento; los toques se detectan
+en la misma posición en la que se dibujan los controles.

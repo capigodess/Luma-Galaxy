@@ -442,6 +442,14 @@ extern "C" int win_pointer_pressed(void) {
     return pressed;
 }
 
+// platform/src/port/pause_icons.cpp: the star pointer in the pad sampler's
+// normalized coordinates (x right, y down, both -1..1).
+extern "C" int port_pointer_norm(float* x, float* y) {
+    if (x) *x = sPointerX;
+    if (y) *y = sPointerY;
+    return 1;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");

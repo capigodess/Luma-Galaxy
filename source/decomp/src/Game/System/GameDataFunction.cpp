@@ -1,4 +1,5 @@
 #include "Game/System/GameDataFunction.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/System/GalaxyStatusAccessor.hpp"
 #include "Game/System/GameDataGalaxyStorage.hpp"
 #include "Game/System/GameDataHolder.hpp"
@@ -43,6 +44,7 @@ namespace GameDataFunction {
 
     void setGameFlagPowerStarSuccess(const char* pGalaxyName, s32 scenarioNo, bool isOwned) {
         getCurrentGameDataHolder()->setPowerStar(pGalaxyName, scenarioNo, isOwned);
+        PortAchievements::OnPowerStarCollected(pGalaxyName, scenarioNo, isOwned);
     }
 
     GameDataSomeScenarioAccessor makeGalaxyScenarioAccessor(const char* pGalaxyName, s32 scenarioNo) {

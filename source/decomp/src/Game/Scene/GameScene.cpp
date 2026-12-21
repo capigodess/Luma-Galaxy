@@ -79,6 +79,7 @@ extern "C" void port_view_flush(int drop) {
 // this is a handheld (platform/src/gx/vgx_galaxy.cpp).
 extern "C" u32 port_render_size_gen(void);
 extern "C" int port_handheld(void);
+extern "C" void port_ach_draw_toast(void);
 // GXV_DRAW_PROF (draw7; platform/src/port/perf.cpp): GameScene::draw's stages timed when asked for.
 extern "C" int port_draw_prof_on(void);
 extern "C" void port_draw_prof_stage(int stage, int64_t ns);
@@ -1138,6 +1139,9 @@ void GameScene::draw2D() const {
     CategoryList::execute(MR::DrawType_CameraCover);
     CategoryList::execute(MR::DrawType_LayoutOnPause);
     mPauseSeq->draw();
+#ifdef TARGET_PC
+    port_ach_draw_toast();
+#endif
     MR::drawInitFor2DModel();
     CategoryList::drawOpa(MR::DrawBufferType_0x26);
     CategoryList::drawXlu(MR::DrawBufferType_0x26);

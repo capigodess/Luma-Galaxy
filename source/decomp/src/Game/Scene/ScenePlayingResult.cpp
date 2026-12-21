@@ -1,4 +1,5 @@
 #include "Game/Scene/ScenePlayingResult.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/System/GameDataFunction.hpp"
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Util/MathUtil.hpp"
@@ -25,6 +26,7 @@ void ScenePlayingResult::incCoin(int num) {
     s32 prevNum = mCoinNum;
     s32 currNum = MR::clamp(mCoinNum + num, COIN_NUM_MIN, COIN_NUM_MAX);
     mCoinNum = currNum;
+    PortAchievements::OnCoins(currNum - prevNum);
 
     ::requestOneUpIfNeed(prevNum, currNum, COIN_STEP_NUM);
 }

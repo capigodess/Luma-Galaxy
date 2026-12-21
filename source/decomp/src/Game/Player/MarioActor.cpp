@@ -1,4 +1,5 @@
 #include "Game/Player/MarioActor.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/Animation/XanimeCore.hpp"
 #include "Game/Camera/CameraTargetArg.hpp"
 #include "Game/Enemy/KarikariDirector.hpp"
@@ -1516,6 +1517,7 @@ void MarioActor::decLife(u16 amt) {
 
     if (mHealth) {
         mHealth--;
+        PortAchievements::OnPlayerDamaged();
     }
 
     _388 = 0;
@@ -1573,6 +1575,7 @@ void MarioActor::updateLife() {
     }
 
     mHealth--;
+    PortAchievements::OnPlayerDamaged();
 }
 
 const char* MarioActor_FORCE_MATCH_DATA() {
@@ -2854,6 +2857,7 @@ void MarioActor::forceGameOver() {
     }
 
     setNerve(GET_NERVE(MarioActor, MarioActorNrvGameOver));
+    PortAchievements::OnPlayerDeath(0);
 }
 
 void MarioActor::forceGameOverAbyss() {
@@ -2862,6 +2866,7 @@ void MarioActor::forceGameOverAbyss() {
     }
 
     setNerve(GET_NERVE(MarioActor, MarioActorNrvGameOverAbyss));
+    PortAchievements::OnPlayerDeath(1);
 }
 
 void MarioActor::forceGameOverBlackHole() {
@@ -2870,6 +2875,7 @@ void MarioActor::forceGameOverBlackHole() {
     }
 
     setNerve(GET_NERVE(MarioActor, MarioActorNrvGameOverBlackHole));
+    PortAchievements::OnPlayerDeath(1);
 }
 
 void MarioActor::forceGameOverNonStop() {
@@ -2878,6 +2884,7 @@ void MarioActor::forceGameOverNonStop() {
     }
 
     setNerve(GET_NERVE(MarioActor, MarioActorNrvGameOverNonStop));
+    PortAchievements::OnPlayerDeath(0);
 }
 
 void MarioActor::forceGameOverSink() {
@@ -2886,6 +2893,7 @@ void MarioActor::forceGameOverSink() {
     }
 
     setNerve(GET_NERVE(MarioActor, MarioActorNrvGameOverSink));
+    PortAchievements::OnPlayerDeath(0);
 }
 
 void MarioActor::updateCameraInfo() {

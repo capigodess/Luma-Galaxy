@@ -1,4 +1,5 @@
 #include "Game/LiveActor/HitSensor.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioAnimator.hpp"
 #include "Game/Player/MarioFpView.hpp"
@@ -21,6 +22,8 @@ void MarioActor::forceKill(u32 type) {
     if (!isEnableNerveChange()) {
         return;
     }
+
+    PortAchievements::OnPlayerDeath(type == 0 ? 1 : 0);
 
     _A6E = 0;
 

@@ -1,4 +1,5 @@
 #include "Game/Player/MarioTeresa.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/Animation/XanimePlayer.hpp"
 #include "Game/Animation/XanimeResource.hpp"
 #include "Game/LiveActor/ModelManager.hpp"
@@ -414,6 +415,7 @@ void Mario::doTeresaReflection(const TVec3f& rNormal, bool effect) {
 }
 
 void Mario::startTeresaDisappear() {
+    PortAchievements::OnBooWall();
     _418 = mActor->getConst().getTable()->mTeresaWallThroughTime;
     playSound("\x83\x65\x83\x8c\x83\x54\x8f\xc1\x82\xa6\x82\xe9");
     playSound("\x90\xba\x83\x67\x83\x8b\x83\x6c\x81\x5b\x83\x68");

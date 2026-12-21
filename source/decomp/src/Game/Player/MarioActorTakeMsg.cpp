@@ -1,4 +1,5 @@
 #include "Game/LiveActor/HitSensor.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioAnimator.hpp"
 #include "Game/Player/MarioConst.hpp"
@@ -238,7 +239,11 @@ void MarioActor::flushCoinPull() {
 bool MarioActor::tryCoinPullOne(HitSensor* pSensor) NO_INLINE {
     tryPullTrans(&pSensor->mHost->mVelocity, pSensor->mPosition);
 
-    return pSensor->receiveMessage(ACTMES_ITEM_PULL, getSensor("body"));
+    const bool pulled = pSensor->receiveMessage(ACTMES_ITEM_PULL, getSensor("body"));
+    if (pulled) {
+        PortAchievements::OnPointerPulled();
+    }
+    return pulled;
 }
 
 void MarioActor::tryPullTrans(TVec3f* pVelocity, const TVec3f& rPosition) {

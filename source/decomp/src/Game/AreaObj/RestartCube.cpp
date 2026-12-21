@@ -1,4 +1,5 @@
 #include "Game/AreaObj/RestartCube.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/AudioLib/AudBgmMgr.hpp"
 #include "Game/AudioLib/AudSoundId.hpp"
 #include "Game/AudioLib/AudWrap.hpp"
@@ -25,6 +26,10 @@ void RestartCube::init(const JMapInfoIter& rIter) {
 
 void RestartCube::updatePlayerRestartIdInfo() {
     if (mObjArg3 == -1 || MR::isOnGroundPlayer()) {
+        JMapIdInfo* pCur = MR::getPlayerRestartIdInfo();
+        if (pCur == nullptr || !(*pCur == *mIdInfo)) {
+            PortAchievements::OnCheckpointUsed();
+        }
         MR::setPlayerRestartIdInfo(*mIdInfo);
 
         if (!_48 && !MR::isCubeBgmChangeInvalid() && _40 >= 0) {

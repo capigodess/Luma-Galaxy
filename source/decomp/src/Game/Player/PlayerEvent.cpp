@@ -1,4 +1,5 @@
 #include "Game/Player/PlayerEvent.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/Player/PlayerEventAbyss.hpp"
 #include "Game/Player/PlayerEventDown.hpp"
 #include "Game/Player/PlayerEventFireDown.hpp"
@@ -162,6 +163,7 @@ void EventSequence::setSpot(f32 param1, u32 param2) {
 }
 
 void EventSequence::decLeft(u16 eventFrame, u16 sequenceFrame) {
+    PortAchievements::OnLifeLost();
     MR::decPlayerLeft();
 }
 

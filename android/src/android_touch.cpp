@@ -21,51 +21,27 @@
 
 #include "port/port.h"
 #include "port/tilt_gain.h"
+#include "port/touch_overlay.h"
 #include "ui_canvas.h"
 
 #include "android_install.h"
 
 extern "C" int port_input_tilt_active(void);
+// options_menu.cpp: while its full-screen Touch overlay submenu is up the real overlay steps aside and every touch is
+// the star pointer / click latch for the panel's own rows and arrows.
+extern "C" int port_options_touch_fullscreen(void);
 
 namespace {
 
 // ---------------------------------------------------------------------------
 // The layout
 // ---------------------------------------------------------------------------
-struct Circle {
-    float x, y, r;
-};
-
-struct Layout {
-    float w, h;
-    Circle joy, stick;     // the stick's knob travel is `travel` px
-    float travel;
-    Circle dpad;
-    Circle a, b, c, z, spin, start;
-};
+using Circle = PortTouchCircle;
+using Layout = PortTouchLayout;
 
 Layout MakeLayout(float w, float h) {
     Layout l{};
-    l.w = w;
-    l.h = h;
-    const float m = 0.030f * h;
-    const float rJ = 0.130f * h;
-    l.joy = {m + rJ, h - m - rJ, rJ};
-    l.travel = rJ * 0.55f;
-    l.stick = {l.joy.x, l.joy.y, 0.055f * h};
-
-    const float rB = 0.072f * h;
-    l.a = {w - m - rB, h - m - rB, rB};
-    l.b = {l.a.x - 2.30f * rB, l.a.y, rB};
-    l.c = {l.b.x, l.a.y - 2.30f * rB, rB};
-    l.z = {l.a.x, l.a.y - 2.30f * rB, rB};
-    l.spin = {l.b.x - 2.30f * rB, l.a.y, rB};
-
-    const float rS = 0.050f * h;
-    l.start = {w - m - rS, m + rS, rS};
-
-    const float rD = 0.075f * h;
-    l.dpad = {m + 2.0f * rJ + 0.11f * h, h - m - rJ, rD};
+    port_touch_overlay_layout(w, h, nullptr, &l);
     return l;
 }
 
@@ -297,7 +273,7 @@ bool LoadArt(Art& a) {
 
 int sDrawW = 1, sDrawH = 1;
 
-void DrawTex(GLuint tex, float x, float y, float w, float h, float tint, bool flipX = false) {
+void DrawTex(GLuint tex, float x, float y, float w, float h, float tint, bool flipX = false, float alpha = 1.0f) {
     if (!tex || w <= 0.0f || h <= 0.0f) return;
     const float l = 2.0f * x / static_cast<float>(sDrawW) - 1.0f;
     const float r = 2.0f * (x + w) / static_cast<float>(sDrawW) - 1.0f;
@@ -318,15 +294,16 @@ void DrawTex(GLuint tex, float x, float y, float w, float h, float tint, bool fl
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
     glUniform1i(sTexUni, 0);
-    glUniform4f(sTintUni, tint, tint, tint, 1.0f);
+    // The button art is premultiplied RGBA, so fading it scales colour and alpha together.
+    glUniform4f(sTintUni, tint * alpha, tint * alpha, tint * alpha, alpha);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
-void DrawArt(ArtId id, const Circle& c, float scale, float tint) {
+void DrawArt(ArtId id, const Circle& c, float scale, float tint, float alpha) {
     Art& a = sArt[id];
     if (!a.tex) return;
     const float d = 2.0f * c.r * scale;
-    DrawTex(a.tex, c.x - d * 0.5f, c.y - d * 0.5f, d, d, tint);
+    DrawTex(a.tex, c.x - d * 0.5f, c.y - d * 0.5f, d, d, tint, false, alpha);
 }
 
 // ---------------------------------------------------------------------------
@@ -528,6 +505,37 @@ void android_touch_event(int action, int pointerId, float x, float y) {
         }
     }
 
+    if (port_options_touch_fullscreen() != 0) {
+        // The full-screen Touch overlay submenu owns the screen: a touch
+        // anywhere on the picture aims the star pointer and latches a click
+        // for the panel; no overlay control is active underneath it.
+        if (action == TOUCH_DOWN) {
+            if (!finger) {
+                for (Finger& f : sFingers) {
+                    if (f.id < 0) {
+                        finger = &f;
+                        break;
+                    }
+                }
+            }
+            if (!finger) return;
+            finger->id = pointerId;
+            finger->control = CTL_SCREEN;
+            RaiseHold(CTL_SCREEN, 1);
+            SetPointer(x, y);
+            sPointerPress.store(1);
+        } else if (!finger) {
+            return;
+        } else if (action == TOUCH_MOVE) {
+            if (finger->control == CTL_SCREEN) SetPointer(x, y);
+        } else if (action == TOUCH_UP) {
+            RaiseHold(finger->control, -1);
+            finger->id = -1;
+            finger->control = CTL_NONE;
+        }
+        return;
+    }
+
     if (action == TOUCH_DOWN) {
         if (!finger) {
             for (Finger& f : sFingers) {
@@ -659,6 +667,14 @@ extern "C" int win_pointer_pressed(void) {
     return sPointerPress.exchange(0) ? 1 : 0;
 }
 
+// platform/src/port/pause_icons.cpp: the star pointer in normalized coordinates
+// (x right, y down, both -1..1), the same convention as the desktop host.
+extern "C" int port_pointer_norm(float* x, float* y) {
+    if (x) *x = sPointerX.load();
+    if (y) *y = sPointerY.load();
+    return 1;
+}
+
 // ---------------------------------------------------------------------------
 // The overlay (render thread)
 // ---------------------------------------------------------------------------
@@ -743,9 +759,12 @@ void android_touch_draw(int winW, int winH, int controls, int showFps, int fps) 
         if (sMessageTex) {
             DrawTex(sMessageTex, 0.0f, 0.0f, static_cast<float>(winW), static_cast<float>(winH), 1.0f);
         }
-    } else if (controls) {
+    } else if (controls && port_options_touch_fullscreen() == 0) {
         const Layout l = MakeLayout(static_cast<float>(winW), static_cast<float>(winH));
         auto pressed = [](int c) { return c > CTL_NONE && c < CTL_COUNT && sHold[c].load() > 0; };
+        PortTouchOverlay settings{};
+        port_touch_overlay_get(&settings);
+        const float alpha = static_cast<float>(settings.opacity) / 100.0f;
 
         for (Art& a : sArt) LoadArt(a);
 
@@ -756,19 +775,19 @@ void android_touch_draw(int winW, int winH, int controls, int showFps, int fps) 
         knob.x += sx * l.travel;
         knob.y -= sy * l.travel;
 
-        DrawArt(ART_JOYBASE, l.joy, 1.0f, 1.0f);
-        DrawArt(ART_STICK, knob, 1.0f, 1.0f);
+        DrawArt(ART_JOYBASE, l.joy, 1.0f, 1.0f, alpha);
+        DrawArt(ART_STICK, knob, 1.0f, 1.0f, alpha);
 
         int dir = sDpadDir.load();
         const float dpadScale = dir ? 0.94f : 1.0f;
-        DrawArt(ART_DPAD, l.dpad, dpadScale, dir ? 0.82f : 1.0f);
+        DrawArt(ART_DPAD, l.dpad, dpadScale, dir ? 0.82f : 1.0f, alpha);
 
-        DrawArt(ART_A, l.a, pressed(CTL_A) ? 0.92f : 1.0f, pressed(CTL_A) ? 0.80f : 1.0f);
-        DrawArt(ART_B, l.b, pressed(CTL_B) ? 0.92f : 1.0f, pressed(CTL_B) ? 0.80f : 1.0f);
-        DrawArt(ART_C, l.c, pressed(CTL_C) ? 0.92f : 1.0f, pressed(CTL_C) ? 0.80f : 1.0f);
-        DrawArt(ART_Z, l.z, pressed(CTL_Z) ? 0.92f : 1.0f, pressed(CTL_Z) ? 0.80f : 1.0f);
-        DrawArt(ART_SPIN, l.spin, pressed(CTL_SPIN) ? 0.92f : 1.0f, pressed(CTL_SPIN) ? 0.80f : 1.0f);
-        DrawArt(ART_START, l.start, pressed(CTL_START) ? 0.92f : 1.0f, pressed(CTL_START) ? 0.80f : 1.0f);
+        DrawArt(ART_A, l.a, pressed(CTL_A) ? 0.92f : 1.0f, pressed(CTL_A) ? 0.80f : 1.0f, alpha);
+        DrawArt(ART_B, l.b, pressed(CTL_B) ? 0.92f : 1.0f, pressed(CTL_B) ? 0.80f : 1.0f, alpha);
+        DrawArt(ART_C, l.c, pressed(CTL_C) ? 0.92f : 1.0f, pressed(CTL_C) ? 0.80f : 1.0f, alpha);
+        DrawArt(ART_Z, l.z, pressed(CTL_Z) ? 0.92f : 1.0f, pressed(CTL_Z) ? 0.80f : 1.0f, alpha);
+        DrawArt(ART_SPIN, l.spin, pressed(CTL_SPIN) ? 0.92f : 1.0f, pressed(CTL_SPIN) ? 0.80f : 1.0f, alpha);
+        DrawArt(ART_START, l.start, pressed(CTL_START) ? 0.92f : 1.0f, pressed(CTL_START) ? 0.80f : 1.0f, alpha);
     }
 
     if (showFps && !installer) {

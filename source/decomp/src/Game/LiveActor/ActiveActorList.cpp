@@ -1,4 +1,5 @@
 #include "Game/LiveActor/ActiveActorList.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
 
@@ -44,6 +45,7 @@ void ActiveActorList::clear() {
 }
 
 void ActiveActorList::killAll() {
+    PortAchievements::OnTeardownBegin();
     for (s32 i = 0; i < mCurCount; i++) {
         if (!MR::isDead(mActorList[i])) {
             mActorList[i]->kill();
@@ -53,4 +55,5 @@ void ActiveActorList::killAll() {
     }
 
     mCurCount = 0;
+    PortAchievements::OnTeardownEnd();
 }

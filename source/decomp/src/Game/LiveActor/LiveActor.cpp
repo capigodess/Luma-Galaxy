@@ -1,4 +1,5 @@
 #include "Game/LiveActor/LiveActor.hpp"
+#include "Game/System/PortAchievements.hpp"
 #include "Game/AudioLib/AudAnmSoundObject.hpp"
 #include "Game/LiveActor/ActorAnimKeeper.hpp"
 #include "Game/LiveActor/ActorLightCtrl.hpp"
@@ -103,6 +104,7 @@ void LiveActor::makeActorAppeared() {
 }
 
 void LiveActor::kill() {
+    PortAchievements::OnActorKilled(this);
     makeActorDead();
 }
 
