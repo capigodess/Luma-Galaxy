@@ -22,6 +22,7 @@
 
 #include "port/input.h"
 #include "port/port.h"
+#include "port/screen_aspect.h"
 #include "port/tilt_gain.h"
 
 #include "android_install.h"
@@ -134,7 +135,10 @@ void UpdateTouchSize() {
     if (!sApp || !sApp->window) return;
     const int w = ANativeWindow_getWidth(sApp->window);
     const int h = ANativeWindow_getHeight(sApp->window);
-    if (w > 0 && h > 0) android_touch_resize(w, h);
+    if (w > 0 && h > 0) {
+        port_screen_set_size(w, h);
+        android_touch_resize(w, h);
+    }
 }
 
 void OnAppCmd(android_app* app, int32_t cmd) {

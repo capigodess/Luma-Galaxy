@@ -13,10 +13,16 @@ convierte en el formato que usa el port.
   (API 26) o superior, orientación horizontal. El APK incluye el conversor
   (Python embebido) para instalar el juego desde la ISO del propio teléfono.
   Incluye overlay táctil configurable (tamaño, opacidad, posición y geometría de
-  cada grupo de controles) en Opciones.
+  cada grupo de controles), con editor a tamaño real para arrastrar los controles
+  y opción de volver a predeterminados, en Opciones.
 - **Logros**: 50 logros propios del port, con notificaciones y un panel de Logros
   accesible desde el menú de pausa (junto al icono de Opciones), guardados en
   `achievements.json` dentro de la carpeta de partidas.
+- **Pantalla ancha (Hor+)**: en pantallas más anchas que 16:9 (por ejemplo 20:9)
+  amplía el campo de visión horizontal sin estirar la imagen. Se activa o
+  desactiva en Opciones (**Pantalla ancha (Hor+)**) y se guarda como
+  `wide_aspect` en `options.ini` (activado por defecto). Cubre cámara, HUD,
+  layouts, pantallas de selección de estrella y los fondos 3D correspondientes.
 
 ## Estructura
 

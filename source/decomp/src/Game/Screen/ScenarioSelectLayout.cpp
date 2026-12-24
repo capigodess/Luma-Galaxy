@@ -18,6 +18,7 @@
 #include "Game/Util/SoundUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include "Game/Util/StringUtil.hpp"
+#include "port/screen_aspect.h"
 
 namespace {
     const char* const cStarPaneName[] = {"Star1", "Star2", "Star3", "Star4", "Star5", "Star6", "Star7"};
@@ -210,7 +211,10 @@ void ScenarioSelectLayout::appear() {
     MR::setPaneAnimFrameAndStop(this, "BestTime", 0.0f, 0);
 
     mScenarioSky->mTranslation.set(::cSkyTrans);
-    mScenarioSky->mScale.set(::cSkyScale);
+    // The star-select sky is a 16:9 backdrop; on ultra-wide screens stretch it
+    // sideways by the extra aspect so it covers the full Hor+ view (no side bars).
+    const f32 skyWideScale = port_screen_aspect() / (16.0f / 9.0f);
+    mScenarioSky->mScale.set(::cSkyScale * skyWideScale, ::cSkyScale, ::cSkyScale);
     mScenarioSky->appear();
     MultiScene::startBtk(mScenarioSky, "ScenarioSelectSky");
     MR::hidePaneRecursive(this, "CometAppear");

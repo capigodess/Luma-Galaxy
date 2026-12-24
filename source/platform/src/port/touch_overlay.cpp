@@ -22,6 +22,15 @@ struct Store {
     std::atomic<int> leftOffY{PORT_TOUCH_POS_DEFAULT};
     std::atomic<int> rightOffX{PORT_TOUCH_POS_DEFAULT};
     std::atomic<int> rightOffY{PORT_TOUCH_POS_DEFAULT};
+    std::atomic<int> joyOffX{PORT_TOUCH_PART_DEFAULT}, joyOffY{PORT_TOUCH_PART_DEFAULT};
+    std::atomic<int> dpadOffX{PORT_TOUCH_PART_DEFAULT}, dpadOffY{PORT_TOUCH_PART_DEFAULT};
+    std::atomic<int> aOffX{PORT_TOUCH_PART_DEFAULT}, aOffY{PORT_TOUCH_PART_DEFAULT};
+    std::atomic<int> bOffX{PORT_TOUCH_PART_DEFAULT}, bOffY{PORT_TOUCH_PART_DEFAULT};
+    std::atomic<int> cOffX{PORT_TOUCH_PART_DEFAULT}, cOffY{PORT_TOUCH_PART_DEFAULT};
+    std::atomic<int> zOffX{PORT_TOUCH_PART_DEFAULT}, zOffY{PORT_TOUCH_PART_DEFAULT};
+    std::atomic<int> spinOffX{PORT_TOUCH_PART_DEFAULT}, spinOffY{PORT_TOUCH_PART_DEFAULT};
+    std::atomic<int> startOffX{PORT_TOUCH_PART_DEFAULT}, startOffY{PORT_TOUCH_PART_DEFAULT};
+    std::atomic<int> dragging{0};
 };
 
 Store sStore;
@@ -46,6 +55,22 @@ PortTouchOverlay Clamped(const PortTouchOverlay& in) {
     o.leftOffY = Clamp(o.leftOffY, PORT_TOUCH_POS_MIN, PORT_TOUCH_POS_MAX);
     o.rightOffX = Clamp(o.rightOffX, PORT_TOUCH_POS_MIN, PORT_TOUCH_POS_MAX);
     o.rightOffY = Clamp(o.rightOffY, PORT_TOUCH_POS_MIN, PORT_TOUCH_POS_MAX);
+    o.joyOffX = Clamp(o.joyOffX, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.joyOffY = Clamp(o.joyOffY, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.dpadOffX = Clamp(o.dpadOffX, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.dpadOffY = Clamp(o.dpadOffY, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.aOffX = Clamp(o.aOffX, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.aOffY = Clamp(o.aOffY, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.bOffX = Clamp(o.bOffX, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.bOffY = Clamp(o.bOffY, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.cOffX = Clamp(o.cOffX, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.cOffY = Clamp(o.cOffY, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.zOffX = Clamp(o.zOffX, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.zOffY = Clamp(o.zOffY, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.spinOffX = Clamp(o.spinOffX, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.spinOffY = Clamp(o.spinOffY, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.startOffX = Clamp(o.startOffX, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+    o.startOffY = Clamp(o.startOffY, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
     return o;
 }
 
@@ -84,6 +109,22 @@ extern "C" void port_touch_overlay_defaults(PortTouchOverlay* out) {
     out->leftOffY = PORT_TOUCH_POS_DEFAULT;
     out->rightOffX = PORT_TOUCH_POS_DEFAULT;
     out->rightOffY = PORT_TOUCH_POS_DEFAULT;
+    out->joyOffX = PORT_TOUCH_PART_DEFAULT;
+    out->joyOffY = PORT_TOUCH_PART_DEFAULT;
+    out->dpadOffX = PORT_TOUCH_PART_DEFAULT;
+    out->dpadOffY = PORT_TOUCH_PART_DEFAULT;
+    out->aOffX = PORT_TOUCH_PART_DEFAULT;
+    out->aOffY = PORT_TOUCH_PART_DEFAULT;
+    out->bOffX = PORT_TOUCH_PART_DEFAULT;
+    out->bOffY = PORT_TOUCH_PART_DEFAULT;
+    out->cOffX = PORT_TOUCH_PART_DEFAULT;
+    out->cOffY = PORT_TOUCH_PART_DEFAULT;
+    out->zOffX = PORT_TOUCH_PART_DEFAULT;
+    out->zOffY = PORT_TOUCH_PART_DEFAULT;
+    out->spinOffX = PORT_TOUCH_PART_DEFAULT;
+    out->spinOffY = PORT_TOUCH_PART_DEFAULT;
+    out->startOffX = PORT_TOUCH_PART_DEFAULT;
+    out->startOffY = PORT_TOUCH_PART_DEFAULT;
 }
 
 extern "C" void port_touch_overlay_get(PortTouchOverlay* out) {
@@ -102,6 +143,22 @@ extern "C" void port_touch_overlay_get(PortTouchOverlay* out) {
     out->leftOffY = sStore.leftOffY.load(std::memory_order_relaxed);
     out->rightOffX = sStore.rightOffX.load(std::memory_order_relaxed);
     out->rightOffY = sStore.rightOffY.load(std::memory_order_relaxed);
+    out->joyOffX = sStore.joyOffX.load(std::memory_order_relaxed);
+    out->joyOffY = sStore.joyOffY.load(std::memory_order_relaxed);
+    out->dpadOffX = sStore.dpadOffX.load(std::memory_order_relaxed);
+    out->dpadOffY = sStore.dpadOffY.load(std::memory_order_relaxed);
+    out->aOffX = sStore.aOffX.load(std::memory_order_relaxed);
+    out->aOffY = sStore.aOffY.load(std::memory_order_relaxed);
+    out->bOffX = sStore.bOffX.load(std::memory_order_relaxed);
+    out->bOffY = sStore.bOffY.load(std::memory_order_relaxed);
+    out->cOffX = sStore.cOffX.load(std::memory_order_relaxed);
+    out->cOffY = sStore.cOffY.load(std::memory_order_relaxed);
+    out->zOffX = sStore.zOffX.load(std::memory_order_relaxed);
+    out->zOffY = sStore.zOffY.load(std::memory_order_relaxed);
+    out->spinOffX = sStore.spinOffX.load(std::memory_order_relaxed);
+    out->spinOffY = sStore.spinOffY.load(std::memory_order_relaxed);
+    out->startOffX = sStore.startOffX.load(std::memory_order_relaxed);
+    out->startOffY = sStore.startOffY.load(std::memory_order_relaxed);
 }
 
 extern "C" void port_touch_overlay_set(const PortTouchOverlay* in) {
@@ -121,6 +178,30 @@ extern "C" void port_touch_overlay_set(const PortTouchOverlay* in) {
     sStore.leftOffY.store(o.leftOffY, std::memory_order_relaxed);
     sStore.rightOffX.store(o.rightOffX, std::memory_order_relaxed);
     sStore.rightOffY.store(o.rightOffY, std::memory_order_relaxed);
+    sStore.joyOffX.store(o.joyOffX, std::memory_order_relaxed);
+    sStore.joyOffY.store(o.joyOffY, std::memory_order_relaxed);
+    sStore.dpadOffX.store(o.dpadOffX, std::memory_order_relaxed);
+    sStore.dpadOffY.store(o.dpadOffY, std::memory_order_relaxed);
+    sStore.aOffX.store(o.aOffX, std::memory_order_relaxed);
+    sStore.aOffY.store(o.aOffY, std::memory_order_relaxed);
+    sStore.bOffX.store(o.bOffX, std::memory_order_relaxed);
+    sStore.bOffY.store(o.bOffY, std::memory_order_relaxed);
+    sStore.cOffX.store(o.cOffX, std::memory_order_relaxed);
+    sStore.cOffY.store(o.cOffY, std::memory_order_relaxed);
+    sStore.zOffX.store(o.zOffX, std::memory_order_relaxed);
+    sStore.zOffY.store(o.zOffY, std::memory_order_relaxed);
+    sStore.spinOffX.store(o.spinOffX, std::memory_order_relaxed);
+    sStore.spinOffY.store(o.spinOffY, std::memory_order_relaxed);
+    sStore.startOffX.store(o.startOffX, std::memory_order_relaxed);
+    sStore.startOffY.store(o.startOffY, std::memory_order_relaxed);
+}
+
+extern "C" void port_touch_overlay_set_dragging(int dragging) {
+    sStore.dragging.store(dragging ? 1 : 0, std::memory_order_release);
+}
+
+extern "C" int port_touch_overlay_dragging(void) {
+    return sStore.dragging.load(std::memory_order_acquire);
 }
 
 extern "C" void port_touch_overlay_layout(float w, float h, const PortTouchOverlay* in, PortTouchLayout* out) {
@@ -204,15 +285,17 @@ extern "C" void port_touch_overlay_layout(float w, float h, const PortTouchOverl
     const float ly = gy + static_cast<float>(o.leftOffY) / 100.0f * shortSide;
     const float rx = gx + static_cast<float>(o.rightOffX) / 100.0f * shortSide;
     const float ry = gy + static_cast<float>(o.rightOffY) / 100.0f * shortSide;
+    // Individual editor drag offsets, in tenths of a percent of the short side.
+    auto part = [shortSide](int value) { return static_cast<float>(value) / 1000.0f * shortSide; };
 
-    Place(l.joy, lx, ly, w, h);
-    Place(l.dpad, lx, ly, w, h);
-    Place(l.a, rx, ry, w, h);
-    Place(l.b, rx, ry, w, h);
-    Place(l.c, rx, ry, w, h);
-    Place(l.z, rx, ry, w, h);
-    Place(l.spin, rx, ry, w, h);
-    Place(l.start, rx, ry, w, h);
+    Place(l.joy, lx + part(o.joyOffX), ly + part(o.joyOffY), w, h);
+    Place(l.dpad, lx + part(o.dpadOffX), ly + part(o.dpadOffY), w, h);
+    Place(l.a, rx + part(o.aOffX), ry + part(o.aOffY), w, h);
+    Place(l.b, rx + part(o.bOffX), ry + part(o.bOffY), w, h);
+    Place(l.c, rx + part(o.cOffX), ry + part(o.cOffY), w, h);
+    Place(l.z, rx + part(o.zOffX), ry + part(o.zOffY), w, h);
+    Place(l.spin, rx + part(o.spinOffX), ry + part(o.spinOffY), w, h);
+    Place(l.start, rx + part(o.startOffX), ry + part(o.startOffY), w, h);
 
     // The knob starts at the stick's centre and follows the finger from there.
     l.stick.x = l.joy.x;

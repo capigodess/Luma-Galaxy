@@ -21,6 +21,7 @@
 
 #include "port/input.h"
 #include "port/port.h"
+#include "port/screen_aspect.h"
 #include "port/tilt_gain.h"
 #include "win_launcher.h"
 #include "win_window.h"
@@ -631,6 +632,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SDL_GetWindowSizeInPixels(sWindow, &width, &height);
     sWidth.store(width);
     sHeight.store(height);
+    if (width > 0 && height > 0) {
+        port_screen_set_size(width, height);
+    }
 
     // First attached controller.
     openFirstController();
@@ -670,6 +674,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (w > 0 && h > 0) {
                         sWidth.store(w);
                         sHeight.store(h);
+                        port_screen_set_size(w, h);
                     }
                 } else if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
                            event.window.event == SDL_WINDOWEVENT_SHOWN ||

@@ -32,6 +32,7 @@
 #include "Game/Util/SingletonHolder.hpp"
 #include "Game/Util/SoundUtil.hpp"
 #include "Game/Util/SystemUtil.hpp"
+#include "port/screen_aspect.h"
 
 
 namespace {
@@ -109,7 +110,7 @@ namespace MR {
     }
 
     s32 getScreenWidth() {
-        return isScreen16Per9() ? 832 : 608;
+        return isScreen16Per9() ? port_screen_width_from_aspect() : 608;
     }
 
     s32 getSafetyFrameWidth() {

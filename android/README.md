@@ -91,13 +91,25 @@ volúmenes) están en Opciones dentro del menú de pausa, igual que en Windows.
 En el menú de pausa, los dos iconos de arriba a la izquierda abren **Opciones**
 y **Logros**; también se pueden elegir con A sobre ellos.
 
+### Pantalla ancha (Hor+)
+
+En pantallas más anchas que 16:9 (como las 20:9 de los teléfonos) la opción
+**Pantalla ancha (Hor+)** de Opciones (activada por defecto, `wide_aspect` en
+`options.ini`) amplía el campo de visión horizontal en lugar de estirar la
+imagen. Se aplica al momento y cubre la cámara 3D, el HUD, los layouts 2D y los
+fondos 3D que estaban pensados para 16:9, incluido el cielo de la pantalla de
+selección de estrella que aparece al llegar a una galaxia. Al desactivarla se
+vuelve al encuadre 16:9 original.
+
 ### Overlay táctil
 
 Opciones incluye además, solo en Android, una entrada **Overlay táctil** que abre
-una página propia con todos los ajustes del mando en pantalla, una descripción de
-la fila seleccionada y una vista previa que cambia en vivo. Se maneja con
-Arriba/Abajo (elegir fila), Izquierda/Derecha, A o tocando las flechas de cada
-fila (cambiar valor) y B, Volver o el botón de atrás para salir.
+un editor a tamaño real: el overlay se dibuja encima de la página tal como se ve
+en el juego y cada control se puede arrastrar directamente con el dedo para
+colocarlo donde se quiera, con límites para que no salga de la pantalla. En el
+centro quedan las filas de ajustes y la descripción de la fila seleccionada. Se
+maneja con Arriba/Abajo (elegir fila), Izquierda/Derecha, A o tocando las
+flechas de cada fila (cambiar valor) y B, Volver o el botón de atrás para salir.
 
 - **Opacidad** (`touch_opacity`): transparencia de los botones, 10 %–100 %.
 - **Tamaño general** (`touch_scale`): escala de todos los controles, 50 %–150 %.
@@ -113,10 +125,17 @@ fila (cambiar valor) y B, Volver o el botón de atrás para salir.
 - **Bloque izquierdo X/Y** (`touch_left_x`, `touch_left_y`) y **Bloque derecho
   X/Y** (`touch_right_x`, `touch_right_y`): desplazamiento independiente del
   stick + cruceta y de los botones + Start, −25 %–+25 %.
+- **Arrastrar cada control**: al mover un control con el dedo se guarda su
+  desplazamiento propio (`touch_joy_x/y`, `touch_dpad_x/y`, `touch_a_x/y`,
+  `touch_b_x/y`, `touch_c_x/y`, `touch_z_x/y`, `touch_spin_x/y`,
+  `touch_start_x/y`), −200 %–+200 % del lado corto de la pantalla.
+- **Volver a predeterminado**: restablece de una vez todos los ajustes del
+  overlay (incluidos los desplazamientos individuales) a sus valores iniciales.
 
 Todos los controles se recolocan alrededor de las esquinas y se limitan al área
 visible para que ninguno pueda quedar fuera de la pantalla. Mientras la página
-Overlay táctil está abierta, el overlay real se oculta y los toques se usan para
-manejar la propia página y la vista previa. Los valores se guardan en
-`/sdcard/LumaGalaxy/options.ini` y se aplican al momento; los toques se detectan
-en la misma posición en la que se dibujan los controles.
+Overlay táctil está abierta, el overlay real se muestra a tamaño completo sin
+estados de pulsación y los toques sobre sus controles los arrastran; el resto de
+toques se usan para manejar las filas y flechas de la página. Los valores se
+guardan en `/sdcard/LumaGalaxy/options.ini` y se aplican al momento; los toques
+se detectan en la misma posición en la que se dibujan los controles.

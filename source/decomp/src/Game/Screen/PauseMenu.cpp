@@ -1,6 +1,7 @@
 #include "Game/Screen/PauseMenu.hpp"
 #include "Game/LiveActor/Nerve.hpp"
 #include "Game/Screen/ButtonPaneController.hpp"
+#include "Game/Screen/LayoutManager.hpp"
 #include "Game/Screen/LuigiLetter.hpp"
 #include "Game/Screen/SysInfoWindow.hpp"
 #include "Game/System/GalaxyStatusAccessor.hpp"
@@ -462,6 +463,32 @@ void PauseMenu::exeSelecting() {
                 port_ach_ui_open();
             }
             return;
+        }
+        // The pause menu's own buttons (resume / back to the map / Luigi letter) are native
+        // ButtonPaneControllers: a tap or click on their box chooses them just like A, instead
+        // of only letting the on-screen B button work.
+        if (clicked && hover == 0 && getLayoutManager() != nullptr) {
+            const float px = (pointerX + 1.0f) * 0.5f * screenWidth;
+            const float py = (pointerY + 1.0f) * 0.5f * screenHeight;
+            const TVec2f pos(px, py);
+            auto ready = [](const ButtonPaneController* c) {
+                return c != nullptr && !c->isHidden() && !c->isAppearing() && !c->isDisappearing() &&
+                       (c->isWait() || c->isPointing());
+            };
+            ButtonPaneController* picked = nullptr;
+            if (ready(_20) && getLayoutManager()->isPointing("BoxButton1", pos)) {
+                picked = _20;
+            } else if (ready(_24) && getLayoutManager()->isPointing("BoxButton2", pos)) {
+                picked = _24;
+            } else if (ready(_38) && getLayoutManager()->isPointing("BoxButton3", pos)) {
+                picked = _38;
+            }
+            if (picked != nullptr) {
+                picked->decide();
+                MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM", -1, -1);
+                setNerve(GET_NERVE(PauseMenu, PauseMenuNrvDecided));
+                return;
+            }
         }
     }
 #endif

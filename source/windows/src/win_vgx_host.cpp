@@ -24,6 +24,7 @@
 #include <pdhmsg.h>
 #include <psapi.h>
 
+#include "port/screen_aspect.h"
 #include "win_window.h"
 
 // The port's log (platform/src/os/os_alarm.cpp), as the other vgx sources
@@ -82,12 +83,13 @@ inline uint64_t QpcNow() {
     return static_cast<uint64_t>(t.QuadPart);
 }
 
-// The picture is 16:9: the console setting this port reports (SCGetAspectRatio)
-// makes the game draw a wide, anamorphic picture into the display copy's
-// pixels, so it must be stretched over a 16:9 rectangle (the whole window when
-// the window is 16:9). Other window shapes get the largest 16:9 rectangle that
-// fits, centred, with black bars around it.
-const double kPictureAspect = 16.0 / 9.0;
+// The picture fills the window at its effective aspect (port_screen_aspect():
+// 16:9 or wider, Hor+). On ultrawide displays the game widens its camera and
+// layout instead of stretching, so the picture covers the whole width; only a
+// window narrower than 16:9 gets black bars (above and below the picture).
+double PictureAspect() {
+    return static_cast<double>(port_screen_aspect());
+}
 
 void FitRect(int dw, int dh, int& ox, int& oy, int& outW, int& outH) {
     if (dw <= 0 || dh <= 0) {
@@ -96,11 +98,12 @@ void FitRect(int dw, int dh, int& ox, int& oy, int& outW, int& outH) {
         outH = dh;
         return;
     }
+    const double aspect = PictureAspect();
     outW = dw;
-    outH = static_cast<int>(static_cast<double>(dw) / kPictureAspect + 0.5);
+    outH = static_cast<int>(static_cast<double>(dw) / aspect + 0.5);
     if (outH > dh) {
         outH = dh;
-        outW = static_cast<int>(static_cast<double>(dh) * kPictureAspect + 0.5);
+        outW = static_cast<int>(static_cast<double>(dh) * aspect + 0.5);
     }
     if (outW < 1) outW = 1;
     if (outH < 1) outH = 1;

@@ -18,6 +18,7 @@
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/StringUtil.hpp"
 #include "Game/Util/SystemUtil.hpp"
+#include "port/screen_aspect.h"
 #include <JSystem/JKernel/JKRDvdRipper.hpp>
 
 const wchar_t* pIsbnNumber = L"0000000000000";
@@ -233,7 +234,7 @@ void LogoScene::initLayout() {
     mIsbnManager->setNumber(pIsbnNumber, pRegistNumber, pOtherNumber);
 
     if (MR::isScreen16Per9()) {
-        mIsbnManager->setAdjustRate(0.75f, 1.0f);
+        mIsbnManager->setAdjustRate((4.0f / 3.0f) / port_screen_aspect(), 1.0f);
     }
 }
 

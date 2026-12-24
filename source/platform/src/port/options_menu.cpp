@@ -8,7 +8,8 @@
 // The paint is plain GX triangles plus nw4r::ut::CharWriter, the same writer the pause menu's text boxes use: no new art.
 // The screen is a carousel: the selected option's name and a one-line description sit at the top, then three rounded pills
 // show the previous value, the current value (large, in the middle) and the next value. Up/Down pick the option, Left/Right
-// (or a click on a pill) change it. Rows: windowed / fullscreen / borderless fullscreen, internal resolution from the Wii's
+// (or a click on a pill) change it. Rows: windowed / fullscreen / borderless fullscreen, the Hor+ widescreen expansion on
+// screens wider than 16:9, internal resolution from the Wii's
 // own 640x456 up to 4K, the game's language (the disc's own texts, applied next time it opens), and the picture rate capped
 // to 30, 60, 120 or 240 fps. The game's own clock is 60 Hz, so above 60
 // the cap simply never engages. The anti-aliasing switch turns on the renderer's own whole-picture edge smoothing
@@ -40,6 +41,7 @@
 #include "nw4r/ut/Font.h"
 
 #include "port/port.h"
+#include "port/screen_aspect.h"
 #include "port/touch_overlay.h"
 #include "vgx_cmd.h"
 
@@ -71,6 +73,7 @@ static void SetEnvironment(const char* name, const char* value) {
 }
 
 struct Options {
+    int wide;        // 0/1: Hor+ expansion on screens wider than 16:9
     int fpsOverlay;  // 0/1
     int sfx;         // 0..10 (tenths, 10 = 100 %)
     int bgm;         // 0..10
@@ -86,7 +89,7 @@ PortTouchOverlay DefaultTouch() {
     port_touch_overlay_defaults(&o);
     return o;
 }
-Options sOpt = {1, 10, 10, 1, 60, 0, 0, "", DefaultTouch()};
+Options sOpt = {1, 1, 10, 10, 1, 60, 0, 0, "", DefaultTouch()};
 bool sLoaded = false;
 
 struct ResOption {
@@ -124,9 +127,10 @@ bool sOpen = false;
 bool sSelecting = false;
 int sSel = 0;
 // The full-screen "Touch overlay" submenu (Android only): sTouchSub is true while it replaces the carousel; sTouchSel
-// is the row it edits.
+// is the row it edits. sTouchWasEditing follows the Android drag latch so a drag is saved once when the finger lifts.
 bool sTouchSub = false;
 int sTouchSel = 0;
+bool sTouchWasEditing = false;
 // Mirrors of the above for the Android touch module (activity/render threads) to poll without data races.
 std::atomic<int> sOpenAtomic{0};
 std::atomic<int> sSubAtomic{0};
@@ -149,14 +153,14 @@ int sPendingTurns = 0;
 // The rows: the picture's own settings, the game's language, its overlays and the sound; the Android build adds the
 // touch controls' look and placement at the end. The other platforms keep the same table (unused rows) so the file
 // builds with the same code everywhere.
-const int kAllRows = 9;
+const int kAllRows = 10;
 #ifdef __ANDROID__
 const int kRows = kAllRows;
 #else
-const int kRows = 8;
+const int kRows = 9;
 #endif
 enum Row {
-    ROW_RES = 0, ROW_SCREEN, ROW_LANGUAGE, ROW_AA, ROW_LIMIT, ROW_FPS, ROW_SFX, ROW_BGM,
+    ROW_RES = 0, ROW_SCREEN, ROW_WIDE, ROW_LANGUAGE, ROW_AA, ROW_LIMIT, ROW_FPS, ROW_SFX, ROW_BGM,
     ROW_TOUCH_OVERLAY
 };
 // The rows of the full-screen "Touch overlay" submenu (Android only).
@@ -164,6 +168,7 @@ enum TouchRow {
     T_OPACITY = 0, T_SCALE, T_POS_X, T_POS_Y,
     T_JOY_SIZE, T_DPAD_SIZE, T_BUTTON_SIZE, T_START_SIZE, T_BUTTON_GAP, T_STICK_TRAVEL,
     T_LEFT_X, T_LEFT_Y, T_RIGHT_X, T_RIGHT_Y,
+    T_RESET,
     T_COUNT
 };
 const int kTouchRowCount = T_COUNT;
@@ -206,9 +211,10 @@ struct UiStrings {
 static const UiStrings kUi[UI_COUNT] = {
     {
         "OPTIONS",
-        {"Internal resolution", "Screen mode", "Game language", "Anti-aliasing", "FPS limit", "Show FPS",
-         "Effects volume", "Music volume", "Touch overlay"},
+        {"Internal resolution", "Screen mode", "Wide screen (Hor+)", "Game language", "Anti-aliasing", "FPS limit",
+         "Show FPS", "Effects volume", "Music volume", "Touch overlay"},
         {"Resolution the game is drawn at: higher is sharper.", "A window, full screen or borderless.",
+         "On screens wider than 16:9, widens the view instead of stretching.",
          "Language of the game's texts; applied when it restarts.",
          "Smooths edges: FXAA over the whole picture or MSAA on the geometry.", "Maximum frames per second.",
          "Shows FPS and GPU use in a corner.", "Sound effects volume.", "Music volume.",
@@ -226,21 +232,23 @@ static const UiStrings kUi[UI_COUNT] = {
         "Preview",
         {"Opacity", "General size", "Position X", "Position Y", "Joystick size", "D-pad size", "Button size",
          "Start size", "Button spacing", "Stick travel", "Left block X", "Left block Y", "Right block X",
-         "Right block Y"},
+         "Right block Y", "Reset to defaults"},
         {"Transparency of the on-screen buttons.", "Overall size of the on-screen controls.",
          "Moves every control left or right.", "Moves every control up or down.",
          "Size of the movement stick and its knob.", "Size of the D-pad.",
          "Size of the A, B, C, Z and Spin buttons.", "Size of the Start button.",
          "Distance between the action buttons.", "How far the stick knob travels when tilted.",
          "Moves the stick and D-pad block left or right.", "Moves the stick and D-pad block up or down.",
-         "Moves the buttons and Start block left or right.", "Moves the buttons and Start block up or down."},
-        "Up/Down: row    Left/Right or +/-: change    A: change    B: back",
+         "Moves the buttons and Start block left or right.", "Moves the buttons and Start block up or down.",
+         "Restores every touch overlay setting to its default value."},
+        "Up/Down: row    Left/Right, +/- or A: change    Drag the controls to move them    B: back",
     },
     {
         "OPCIONES",
-        {"Resolución interna", "Modo de pantalla", "Idioma del juego", "Antialiasing", "Límite de FPS", "Mostrar FPS",
-         "Volumen efectos", "Volumen música", "Overlay táctil"},
+        {"Resolución interna", "Modo de pantalla", "Pantalla ancha (Hor+)", "Idioma del juego", "Antialiasing",
+         "Límite de FPS", "Mostrar FPS", "Volumen efectos", "Volumen música", "Overlay táctil"},
         {"Tamaño al que se dibuja el juego: más alto, más nítido.", "Una ventana, pantalla completa o sin bordes.",
+         "En pantallas más anchas que 16:9, amplía la vista en vez de estirarla.",
          "Idioma de los textos del juego; se aplica al reiniciarlo.",
          "Suaviza los bordes: FXAA en toda la imagen o MSAA en la geometría.", "Fotogramas por segundo máximos.",
          "Muestra los FPS y el uso de la GPU en una esquina.", "Volumen de los efectos de sonido.",
@@ -258,7 +266,8 @@ static const UiStrings kUi[UI_COUNT] = {
         "Vista previa",
         {"Opacidad", "Tamaño general", "Posición X", "Posición Y", "Tamaño del joystick", "Tamaño de la cruceta",
          "Tamaño de botones", "Tamaño de Start", "Separación entre botones", "Recorrido del stick",
-         "Bloque izquierdo X", "Bloque izquierdo Y", "Bloque derecho X", "Bloque derecho Y"},
+         "Bloque izquierdo X", "Bloque izquierdo Y", "Bloque derecho X", "Bloque derecho Y",
+         "Volver a predeterminado"},
         {"Transparencia de los botones en pantalla.", "Tamaño general de los controles en pantalla.",
          "Mueve todos los controles a izquierda o derecha.", "Mueve todos los controles arriba o abajo.",
          "Tamaño del joystick y su palanca.", "Tamaño de la cruceta.",
@@ -267,14 +276,16 @@ static const UiStrings kUi[UI_COUNT] = {
          "Mueve el bloque del stick y la cruceta a izquierda o derecha.",
          "Mueve el bloque del stick y la cruceta arriba o abajo.",
          "Mueve el bloque de botones y Start a izquierda o derecha.",
-         "Mueve el bloque de botones y Start arriba o abajo."},
-        "Arriba/Abajo: fila    Izquierda/Derecha o +/-: cambiar    A: cambiar    B: volver",
+         "Mueve el bloque de botones y Start arriba o abajo.",
+         "Restablece todos los ajustes del overlay táctil a sus valores predeterminados."},
+        "Arriba/Abajo: fila    Izq./Der., +/- o A: cambiar    Arrastra los controles para moverlos    B: volver",
     },
     {
         "OPTIONS",
-        {"Résolution interne", "Mode d'écran", "Langue du jeu", "Anticrénelage", "Limite d'IPS", "Afficher les IPS",
-         "Volume des effets", "Volume de la musique", "Overlay tactile"},
+        {"Résolution interne", "Mode d'écran", "Écran large (Hor+)", "Langue du jeu", "Anticrénelage",
+         "Limite d'IPS", "Afficher les IPS", "Volume des effets", "Volume de la musique", "Overlay tactile"},
         {"Résolution de rendu du jeu : plus haut, plus net.", "Fenêtre, plein écran ou sans bordures.",
+         "Sur les écrans plus larges que 16:9, élargit la vue au lieu de l'étirer.",
          "Langue des textes du jeu ; appliquée au redémarrage.",
          "Adoucit les bords : FXAA sur toute l'image ou MSAA sur la géométrie.",
          "Nombre maximal d'images par seconde.", "Affiche les IPS et l'usage du GPU dans un coin.",
@@ -293,7 +304,8 @@ static const UiStrings kUi[UI_COUNT] = {
         "Aperçu",
         {"Opacité", "Taille générale", "Position X", "Position Y", "Taille du joystick", "Taille de la croix",
          "Taille des boutons", "Taille de Start", "Espacement des boutons", "Course du joystick",
-         "Bloc gauche X", "Bloc gauche Y", "Bloc droit X", "Bloc droit Y"},
+         "Bloc gauche X", "Bloc gauche Y", "Bloc droit X", "Bloc droit Y",
+         "Rétablir les valeurs par défaut"},
         {"Transparence des boutons à l'écran.", "Taille générale des commandes à l'écran.",
          "Déplace toutes les commandes à gauche ou à droite.", "Déplace toutes les commandes vers le haut ou le bas.",
          "Taille du joystick et de sa tige.", "Taille de la croix directionnelle.",
@@ -302,14 +314,16 @@ static const UiStrings kUi[UI_COUNT] = {
          "Déplace le bloc joystick et croix à gauche ou à droite.",
          "Déplace le bloc joystick et croix vers le haut ou le bas.",
          "Déplace le bloc boutons et Start à gauche ou à droite.",
-         "Déplace le bloc boutons et Start vers le haut ou le bas."},
-        "Haut/Bas : ligne    Gauche/Droite ou +/- : changer    A : changer    B : retour",
+         "Déplace le bloc boutons et Start vers le haut ou le bas.",
+         "Rétablit tous les réglages de l'overlay tactile à leurs valeurs par défaut."},
+        "Haut/Bas : ligne    Gauche/Droite, +/- ou A : changer    Glissez les contrôles pour les déplacer    B : retour",
     },
     {
         "OPTIONEN",
-        {"Interne Auflösung", "Bildschirmmodus", "Spielsprache", "Kantenglättung", "FPS-Limit", "FPS anzeigen",
-         "Effektlautstärke", "Musiklautstärke", "Touch-Overlay"},
+        {"Interne Auflösung", "Bildschirmmodus", "Breitbild (Hor+)", "Spielsprache", "Kantenglättung",
+         "FPS-Limit", "FPS anzeigen", "Effektlautstärke", "Musiklautstärke", "Touch-Overlay"},
         {"Auflösung, in der das Spiel gezeichnet wird: höher ist schärfer.", "Ein Fenster, Vollbild oder randlos.",
+         "Auf Bildschirmen breiter als 16:9 wird die Sicht erweitert statt gestreckt.",
          "Sprache der Spieltexte; wird beim Neustart angewendet.",
          "Glättet Kanten: FXAA für das ganze Bild oder MSAA für die Geometrie.", "Maximale Bilder pro Sekunde.",
          "Zeigt FPS und GPU-Auslastung in einer Ecke.", "Lautstärke der Soundeffekte.", "Lautstärke der Musik.",
@@ -327,7 +341,7 @@ static const UiStrings kUi[UI_COUNT] = {
         "Vorschau",
         {"Deckkraft", "Gesamtgröße", "Position X", "Position Y", "Joystick-Größe", "Steuerkreuzgröße",
          "Knopfgröße", "Start-Größe", "Knopfabstand", "Stick-Weg", "Linker Block X", "Linker Block Y",
-         "Rechter Block X", "Rechter Block Y"},
+         "Rechter Block X", "Rechter Block Y", "Auf Standard zurücksetzen"},
         {"Transparenz der Schaltflächen auf dem Bildschirm.",
          "Gesamtgröße der Bedienelemente auf dem Bildschirm.",
          "Verschiebt alle Bedienelemente nach links oder rechts.",
@@ -336,14 +350,16 @@ static const UiStrings kUi[UI_COUNT] = {
          "Abstand zwischen den Aktionstasten.", "Wie weit der Joystick-Knopf ausschlägt.",
          "Verschiebt Joystick und Steuerkreuz nach links oder rechts.",
          "Verschiebt Joystick und Steuerkreuz nach oben oder unten.",
-         "Verschiebt Tasten und Start nach links oder rechts.", "Verschiebt Tasten und Start nach oben oder unten."},
-        "Hoch/Runter: Zeile    Links/Rechts oder +/-: ändern    A: ändern    B: zurück",
+         "Verschiebt Tasten und Start nach links oder rechts.", "Verschiebt Tasten und Start nach oben oder unten.",
+         "Setzt alle Einstellungen des Touch-Overlays auf die Standardwerte zurück."},
+        "Hoch/Runter: Zeile    Links/Rechts, +/- oder A: ändern    Bedienelemente zum Verschieben ziehen    B: zurück",
     },
     {
         "OPZIONI",
-        {"Risoluzione interna", "Modalità schermo", "Lingua del gioco", "Antialiasing", "Limite FPS", "Mostra FPS",
-         "Volume effetti", "Volume musica", "Overlay tattile"},
+        {"Risoluzione interna", "Modalità schermo", "Schermo largo (Hor+)", "Lingua del gioco", "Antialiasing",
+         "Limite FPS", "Mostra FPS", "Volume effetti", "Volume musica", "Overlay tattile"},
         {"Risoluzione di disegno del gioco: più alta è più nitida.", "Una finestra, schermo intero o senza bordi.",
+         "Sugli schermi più larghi di 16:9 allarga la visuale invece di stirarla.",
          "Lingua dei testi del gioco; si applica al riavvio.",
          "Addolcisce i bordi: FXAA su tutta l'immagine o MSAA sulla geometria.",
          "Fotogrammi al secondo massimi.", "Mostra FPS e uso della GPU in un angolo.", "Volume degli effetti sonori.",
@@ -361,7 +377,8 @@ static const UiStrings kUi[UI_COUNT] = {
         "Anteprima",
         {"Opacità", "Dimensione generale", "Posizione X", "Posizione Y", "Dimensione joystick",
          "Dimensione croce", "Dimensione pulsanti", "Dimensione Start", "Spaziatura pulsanti",
-         "Corsa dello stick", "Blocco sinistro X", "Blocco sinistro Y", "Blocco destro X", "Blocco destro Y"},
+         "Corsa dello stick", "Blocco sinistro X", "Blocco sinistro Y", "Blocco destro X", "Blocco destro Y",
+         "Ripristina predefiniti"},
         {"Trasparenza dei pulsanti sullo schermo.", "Dimensione generale dei controlli sullo schermo.",
          "Sposta tutti i controlli a sinistra o a destra.", "Sposta tutti i controlli in alto o in basso.",
          "Dimensione dello stick e della leva.", "Dimensione della croce direzionale.",
@@ -370,14 +387,16 @@ static const UiStrings kUi[UI_COUNT] = {
          "Sposta il blocco stick e croce a sinistra o a destra.",
          "Sposta il blocco stick e croce in alto o in basso.",
          "Sposta il blocco pulsanti e Start a sinistra o a destra.",
-         "Sposta il blocco pulsanti e Start in alto o in basso."},
-        "Su/Giù: riga    Sinistra/Destra o +/-: cambia    A: cambia    B: indietro",
+         "Sposta il blocco pulsanti e Start in alto o in basso.",
+         "Ripristina tutte le impostazioni dell'overlay tattile ai valori predefiniti."},
+        "Su/Giù: riga    Sinistra/Destra, +/- o A: cambia    Trascina i controlli per spostarli    B: indietro",
     },
     {
         "オプション",
-        {"内部解像度", "画面モード", "ゲームの言語", "アンチエイリアス", "FPS上限", "FPS表示", "効果音の音量",
-         "音楽の音量", "タッチオーバーレイ"},
+        {"内部解像度", "画面モード", "ワイド画面 (Hor+)", "ゲームの言語", "アンチエイリアス", "FPS上限", "FPS表示",
+         "効果音の音量", "音楽の音量", "タッチオーバーレイ"},
         {"ゲームを描画する解像度です。高いほど精細になります。", "ウィンドウ、全画面、ボーダーレスから選びます。",
+         "16:9より広い画面では、映像を引き伸ばさず視野を広げます。",
          "ゲーム内テキストの言語です。再起動すると適用されます。",
          "輪郭を滑らかにします。FXAAは画像全体、MSAAは3D形状に適用されます。", "1秒あたりの最大フレーム数です。",
          "画面の隅にFPSとGPU使用率を表示します。", "効果音の音量です。", "音楽の音量です。",
@@ -395,7 +414,7 @@ static const UiStrings kUi[UI_COUNT] = {
         "プレビュー",
         {"不透明度", "全体の大きさ", "横位置", "縦位置", "スティックの大きさ", "十字キーの大きさ",
          "ボタンの大きさ", "スタートの大きさ", "ボタンの間隔", "スティックの可動域", "左ブロック横",
-         "左ブロック縦", "右ブロック横", "右ブロック縦"},
+         "左ブロック縦", "右ブロック横", "右ブロック縦", "初期設定に戻す"},
         {"画面上のボタンの透明度です。", "画面上の操作部品全体の大きさです。",
          "すべての操作部品を左右に動かします。", "すべての操作部品を上下に動かします。",
          "スティックとつまみの大きさです。", "十字キーの大きさです。",
@@ -404,14 +423,16 @@ static const UiStrings kUi[UI_COUNT] = {
          "スティックと十字キーのまとまりを左右に動かします。",
          "スティックと十字キーのまとまりを上下に動かします。",
          "ボタンとスタートのまとまりを左右に動かします。",
-         "ボタンとスタートのまとまりを上下に動かします。"},
-        "上下: 項目    左右または +/-: 変更    A: 変更    B: 戻る",
+         "ボタンとスタートのまとまりを上下に動かします。",
+         "タッチオーバーレイのすべての設定を初期値に戻します。"},
+        "上下: 項目    左右、+/-、A: 変更    操作部品をドラッグして移動    B: 戻る",
     },
     {
         "옵션",
-        {"내부 해상도", "화면 모드", "게임 언어", "안티앨리어싱", "FPS 제한", "FPS 표시", "효과음 볼륨", "음악 볼륨",
-         "터치 오버레이"},
+        {"내부 해상도", "화면 모드", "와이드 화면 (Hor+)", "게임 언어", "안티앨리어싱", "FPS 제한", "FPS 표시",
+         "효과음 볼륨", "음악 볼륨", "터치 오버레이"},
         {"게임을 그리는 해상도입니다. 높을수록 선명합니다.", "창, 전체 화면, 테두리 없음을 선택합니다.",
+         "16:9보다 넓은 화면에서는 영상을 늘리지 않고 시야를 넓힙니다.",
          "게임 텍스트의 언어입니다. 재시작하면 적용됩니다.",
          "가장자리를 부드럽게 합니다. FXAA는 전체 화면, MSAA는 3D 형상에 적용됩니다.", "초당 최대 프레임 수입니다.",
          "화면 모서리에 FPS와 GPU 사용량을 표시합니다.", "효과음 볼륨입니다.", "음악 볼륨입니다.",
@@ -429,15 +450,16 @@ static const UiStrings kUi[UI_COUNT] = {
         "미리보기",
         {"불투명도", "전체 크기", "가로 위치", "세로 위치", "스틱 크기", "십자 키 크기", "버튼 크기",
          "시작 버튼 크기", "버튼 간격", "스틱 이동 범위", "왼쪽 블록 가로", "왼쪽 블록 세로",
-         "오른쪽 블록 가로", "오른쪽 블록 세로"},
+         "오른쪽 블록 가로", "오른쪽 블록 세로", "기본값으로 되돌리기"},
         {"화면 버튼의 투명도입니다.", "화면 조작부 전체의 크기입니다.",
          "모든 조작부를 좌우로 움직입니다.", "모든 조작부를 위아래로 움직입니다.",
          "스틱과 손잡이의 크기입니다.", "십자 키의 크기입니다.",
          "A, B, C, Z, 스핀 버튼의 크기입니다.", "시작 버튼의 크기입니다.",
          "동작 버튼 사이의 간격입니다.", "스틱을 기울였을 때 손잡이가 움직이는 거리입니다.",
          "스틱과 십자 키 묶음을 좌우로 움직입니다.", "스틱과 십자 키 묶음을 위아래로 움직입니다.",
-         "버튼과 시작 묶음을 좌우로 움직입니다.", "버튼과 시작 묶음을 위아래로 움직입니다."},
-        "위/아래: 항목    좌/우 또는 +/-: 변경    A: 변경    B: 뒤로",
+         "버튼과 시작 묶음을 좌우로 움직입니다.", "버튼과 시작 묶음을 위아래로 움직입니다.",
+         "터치 오버레이의 모든 설정을 기본값으로 되돌립니다."},
+        "위/아래: 항목    좌/우, +/- 또는 A: 변경    조작부를 드래그해 이동    B: 뒤로",
     },
 };
 
@@ -547,6 +569,9 @@ public:
         if (!shown) {
             return;
         }
+        // Like the stock BackButton::control, keep the controller aimed at the pointer so its
+        // Wait -> Pointing -> Wait nerve actually runs (and plays ButtonSelectIn/Out).
+        mCtrl->mIsPointing = true;
         mCtrl->update();
         if (mLayoutManager != nullptr) {
             mLayoutManager->movement();  // the stock ButtonAppear / ButtonSelectIn / Out actually run
@@ -558,6 +583,26 @@ public:
 
     bool isPointing() const {
         return mShown && mCtrl != nullptr && mCtrl->isPointing();
+    }
+
+    // Geometry test against the current normalized pointer position. The nerve above follows the
+    // star pointer, which can lag a tap by a frame or two (and starts invalid on a cold touch
+    // screen); this asks the layout directly, so a tap on the pill always lands even if the hover
+    // nerve has not caught up yet.
+    bool isUnderPointer() const {
+        if (!mShown || mLayoutManager == nullptr) {
+            return false;
+        }
+        float nx = 0.0f, ny = 0.0f;
+        port_pointer_norm(&nx, &ny);
+        const float sw = static_cast<float>(MR::getScreenWidth());
+        const float sh = static_cast<float>(MR::getScreenHeight());
+        const TVec2f pos((nx + 1.0f) * 0.5f * sw, (ny + 1.0f) * 0.5f * sh);
+        return mLayoutManager->isPointing("BoxButton", pos);
+    }
+
+    bool isHot() const {
+        return isPointing() || isUnderPointer();
     }
 
     void drawPill(float offX, float offY) {
@@ -995,6 +1040,7 @@ void Save() {
     fprintf(f, "bgm=%d\n", sOpt.bgm);
     fprintf(f, "resolution=%d\n", sOpt.res);
     fprintf(f, "screen_mode=%d\n", sOpt.screenMode);
+    fprintf(f, "wide_aspect=%d\n", sOpt.wide ? 1 : 0);
     fprintf(f, "fps_limit=%d\n", sOpt.fpsLimit);
     fprintf(f, "aa=%d\n", sOpt.aaMode);
     fprintf(f, "touch_opacity=%d\n", sOpt.touch.opacity);
@@ -1011,6 +1057,22 @@ void Save() {
     fprintf(f, "touch_left_y=%d\n", sOpt.touch.leftOffY);
     fprintf(f, "touch_right_x=%d\n", sOpt.touch.rightOffX);
     fprintf(f, "touch_right_y=%d\n", sOpt.touch.rightOffY);
+    fprintf(f, "touch_joy_x=%d\n", sOpt.touch.joyOffX);
+    fprintf(f, "touch_joy_y=%d\n", sOpt.touch.joyOffY);
+    fprintf(f, "touch_dpad_x=%d\n", sOpt.touch.dpadOffX);
+    fprintf(f, "touch_dpad_y=%d\n", sOpt.touch.dpadOffY);
+    fprintf(f, "touch_a_x=%d\n", sOpt.touch.aOffX);
+    fprintf(f, "touch_a_y=%d\n", sOpt.touch.aOffY);
+    fprintf(f, "touch_b_x=%d\n", sOpt.touch.bOffX);
+    fprintf(f, "touch_b_y=%d\n", sOpt.touch.bOffY);
+    fprintf(f, "touch_c_x=%d\n", sOpt.touch.cOffX);
+    fprintf(f, "touch_c_y=%d\n", sOpt.touch.cOffY);
+    fprintf(f, "touch_z_x=%d\n", sOpt.touch.zOffX);
+    fprintf(f, "touch_z_y=%d\n", sOpt.touch.zOffY);
+    fprintf(f, "touch_spin_x=%d\n", sOpt.touch.spinOffX);
+    fprintf(f, "touch_spin_y=%d\n", sOpt.touch.spinOffY);
+    fprintf(f, "touch_start_x=%d\n", sOpt.touch.startOffX);
+    fprintf(f, "touch_start_y=%d\n", sOpt.touch.startOffY);
     if (sOpt.language[0] != '\0') {
         fprintf(f, "language=%s\n", sOpt.language);
     }
@@ -1024,6 +1086,7 @@ int ClampInt(int v, int lo, int hi) {
 void EnsureLoaded() {
     if (sLoaded) return;
     sLoaded = true;
+    port_screen_set_wide(sOpt.wide ? 1 : 0);
     FILE* f = fopen(kFile, "r");
     if (!f) return;
     char line[128];
@@ -1042,6 +1105,8 @@ void EnsureLoaded() {
             sOpt.res = ClampInt(value, 0, kResCount - 1);
         } else if (strcmp(line, "screen_mode") == 0) {
             sOpt.screenMode = ClampInt(value, 0, kScreenModeCount - 1);
+        } else if (strcmp(line, "wide_aspect") == 0) {
+            sOpt.wide = value ? 1 : 0;
         } else if (strcmp(line, "fps_limit") == 0) {
             sOpt.fpsLimit = kFpsLimits[FpsLimitIndex(value)];
         } else if (strcmp(line, "aa") == 0) {
@@ -1075,6 +1140,38 @@ void EnsureLoaded() {
             sOpt.touch.rightOffX = ClampInt(value, PORT_TOUCH_POS_MIN, PORT_TOUCH_POS_MAX);
         } else if (strcmp(line, "touch_right_y") == 0) {
             sOpt.touch.rightOffY = ClampInt(value, PORT_TOUCH_POS_MIN, PORT_TOUCH_POS_MAX);
+        } else if (strcmp(line, "touch_joy_x") == 0) {
+            sOpt.touch.joyOffX = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_joy_y") == 0) {
+            sOpt.touch.joyOffY = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_dpad_x") == 0) {
+            sOpt.touch.dpadOffX = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_dpad_y") == 0) {
+            sOpt.touch.dpadOffY = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_a_x") == 0) {
+            sOpt.touch.aOffX = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_a_y") == 0) {
+            sOpt.touch.aOffY = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_b_x") == 0) {
+            sOpt.touch.bOffX = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_b_y") == 0) {
+            sOpt.touch.bOffY = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_c_x") == 0) {
+            sOpt.touch.cOffX = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_c_y") == 0) {
+            sOpt.touch.cOffY = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_z_x") == 0) {
+            sOpt.touch.zOffX = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_z_y") == 0) {
+            sOpt.touch.zOffY = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_spin_x") == 0) {
+            sOpt.touch.spinOffX = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_spin_y") == 0) {
+            sOpt.touch.spinOffY = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_start_x") == 0) {
+            sOpt.touch.startOffX = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
+        } else if (strcmp(line, "touch_start_y") == 0) {
+            sOpt.touch.startOffY = ClampInt(value, PORT_TOUCH_PART_MIN, PORT_TOUCH_PART_MAX);
         } else if (strcmp(line, "language") == 0) {
             char* text = eq + 1;
             while (*text == ' ' || *text == '\t') text++;
@@ -1087,6 +1184,7 @@ void EnsureLoaded() {
         }
     }
     fclose(f);
+    port_screen_set_wide(sOpt.wide ? 1 : 0);
 }
 
 float SeGain() {
@@ -1311,18 +1409,17 @@ void ApplyTouchOverlay() {
 }
 
 // ---------------------------------------------------------------- the Touch overlay submenu (Android)
-// The submenu is a full-screen page: the selected row's description, a two-column list of every setting (related values
-// side by side: opacity/general size, X/Y, stick/D-pad size, ...) and a live GX preview of the controls at the size of a
-// 16:9 phone screen. It edits the same PortTouchOverlay that the Android overlay draws from, saving and applying every
-// step immediately.
+// The submenu is an editor page over the game: the Android overlay itself is drawn full-size with its normal art on top
+// (android_touch.cpp), so the controls look and sit exactly as they do in play and can be dragged around with a finger.
+// The list keeps every setting in a compact two-column panel in the free centre strip (between the stick/D-pad block
+// and the button block), with the selected row's description underneath. It edits the same PortTouchOverlay that the
+// Android overlay draws from, saving and applying every step immediately.
 struct TouchMenuLayout {
     float w, h;
     float titleX, titleY, titleSize;
     float colX[2], colW;
     float listTop, rowH, rowGap;
     float descX, descY, descSize;
-    float prevX0, prevY0, prevW, prevH;
-    float prevCaptionY, prevCaptionSize;
     float hintY, hintSize;
 };
 
@@ -1331,25 +1428,19 @@ TouchMenuLayout MakeTouchMenuLayout() {
     t.w = static_cast<float>(MR::getScreenWidth());
     t.h = static_cast<float>(MR::getScreenHeight());
     t.titleX = t.w * 0.5f;
-    t.titleY = t.h * 0.045f;
-    t.titleSize = t.h * 0.060f;
-    t.colW = (t.w * 0.910f - t.w * 0.018f) * 0.5f;
-    t.colX[0] = t.w * 0.045f;
-    t.colX[1] = t.colX[0] + t.colW + t.w * 0.018f;
-    t.listTop = t.h * 0.145f;
-    t.rowH = t.h * 0.060f;
-    t.rowGap = t.h * 0.0055f;
-    t.descX = t.w * 0.360f;
-    t.descY = t.h * 0.663f;
+    t.titleY = t.h * 0.038f;
+    t.titleSize = t.h * 0.055f;
+    t.colX[0] = t.w * 0.188f;
+    t.colW = t.w * 0.295f;
+    t.colX[1] = t.colX[0] + t.colW + t.w * 0.010f;
+    t.listTop = t.h * 0.140f;
+    t.rowH = t.h * 0.054f;
+    t.rowGap = t.h * 0.008f;
+    t.descX = t.w * 0.5f;
+    t.descY = t.h * 0.685f;
     t.descSize = t.h * 0.027f;
-    t.prevW = t.w * 0.235f;
-    t.prevH = t.prevW * 9.0f / 16.0f;
-    t.prevX0 = t.w * 0.955f - t.prevW;
-    t.prevY0 = t.h * 0.663f;
-    t.prevCaptionY = t.prevY0 - t.h * 0.040f;
-    t.prevCaptionSize = t.h * 0.022f;
-    t.hintY = t.h * 0.940f;
-    t.hintSize = t.h * 0.022f;
+    t.hintY = t.h * 0.944f;
+    t.hintSize = t.h * 0.020f;
     return t;
 }
 
@@ -1372,15 +1463,23 @@ struct TouchRowBoxes {
 
 TouchRowBoxes TouchRowBoxesFor(const TouchMenuLayout& t, int row) {
     TouchRowBoxes b{};
+    if (row == T_RESET) {
+        const float x0 = t.colX[0];
+        const float x1 = t.colX[1] + t.colW;
+        const float y0 = t.listTop + 7.0f * (t.rowH + t.rowGap);
+        b.row = {x0, y0, x1, y0 + t.rowH};
+        b.left = b.value = b.right = b.row;
+        return b;
+    }
     const int col = row & 1;
     const int line = row >> 1;
     const float x0 = t.colX[col];
     const float x1 = x0 + t.colW;
     const float y0 = t.listTop + static_cast<float>(line) * (t.rowH + t.rowGap);
     const float y1 = y0 + t.rowH;
-    const float pad = t.w * 0.014f;
-    const float arrowW = t.w * 0.046f;
-    const float valueW = t.w * 0.085f;
+    const float pad = t.w * 0.008f;
+    const float arrowW = t.w * 0.030f;
+    const float valueW = t.w * 0.068f;
     b.row = {x0, y0, x1, y1};
     b.right = {x1 - pad - arrowW, y0, x1 - pad, y1};
     b.value = {b.right.x0 - valueW, y0, b.right.x0, y1};
@@ -1391,10 +1490,21 @@ TouchRowBoxes TouchRowBoxesFor(const TouchMenuLayout& t, int row) {
 void ChangeTouchRow(int row, int dir);
 void StartAnim(int kind, int sign);
 
+// The Android touch module drags controls straight into the shared store on the
+// activity thread; pull those values back into sOpt so the rows and saving see them.
+void SyncTouchFromStore() {
+    PortTouchOverlay live{};
+    port_touch_overlay_get(&live);
+    if (memcmp(&live, &sOpt.touch, sizeof live) != 0) {
+        sOpt.touch = live;
+    }
+}
+
 void OpenTouchSub() {
     if (!sTouchSub) {
         sTouchSub = true;
         sTouchSel = 0;
+        sTouchWasEditing = false;
         StartAnim(2, +1);
         PublishOpenState();
         MR::startSystemSE("SE_SY_TALK_OK", -1, -1);
@@ -1404,7 +1514,9 @@ void OpenTouchSub() {
 
 void CloseTouchSub() {
     if (!sTouchSub) return;
+    SyncTouchFromStore();
     sTouchSub = false;
+    sTouchWasEditing = false;
     StartAnim(2, -1);
     PublishOpenState();
     Save();
@@ -1412,7 +1524,21 @@ void CloseTouchSub() {
     port_log("[options] touch overlay submenu close");
 }
 
+void ResetTouchDefaults() {
+    PortTouchOverlay def{};
+    port_touch_overlay_defaults(&def);
+    sOpt.touch = def;
+    ApplyTouchOverlay();
+    Save();
+    MR::startSystemSE("SE_SY_TALK_OK", -1, -1);
+    port_log("[options] touch overlay reset to defaults");
+}
+
 void ChangeTouchRow(int row, int dir) {
+    if (row == T_RESET) {
+        if (dir > 0) ResetTouchDefaults();
+        return;
+    }
     int* field = TouchField(row);
     if (field == nullptr || dir == 0) return;
     const int before = *field;
@@ -1454,8 +1580,9 @@ bool RowValue(int row, int step, char* out, int n) {
     case ROW_AA:
         snprintf(out, n, "%s", Strings().aaModes[(sOpt.aaMode + step + kAaModeCount) % kAaModeCount]);
         return true;
-    case ROW_FPS: {
-        int v = sOpt.fpsOverlay ? 1 : 0;
+    case ROW_FPS:
+    case ROW_WIDE: {
+        int v = row == ROW_WIDE ? (sOpt.wide ? 1 : 0) : (sOpt.fpsOverlay ? 1 : 0);
         if (step != 0) v = 1 - v;
         snprintf(out, n, "%s", v ? Strings().yes : Strings().no);
         return true;
@@ -1519,6 +1646,13 @@ void Change(int row, int dir) {
         sOpt.fpsOverlay = sOpt.fpsOverlay ? 0 : 1;
         win_set_fps_overlay(sOpt.fpsOverlay);
         break;
+    case ROW_WIDE: {
+        const int v = sOpt.wide ? 0 : 1;
+        changed = v != sOpt.wide;
+        sOpt.wide = v;
+        port_screen_set_wide(v);
+        break;
+    }
     case ROW_SFX: {
         const int v = ClampInt(sOpt.sfx + dir, 0, 10);
         changed = v != sOpt.sfx;
@@ -1592,6 +1726,7 @@ void Change(int row, int dir) {
                  : row == ROW_BGM  ? sOpt.bgm
                  : row == ROW_RES  ? sOpt.res
                  : row == ROW_SCREEN ? sOpt.screenMode
+                 : row == ROW_WIDE ? sOpt.wide
                  : row == ROW_AA   ? sOpt.aaMode
                                    : sOpt.fpsLimit);
     }
@@ -1737,14 +1872,14 @@ bool HandleTouchSub() {
         ChangeTouchRow(sTouchSel, +1);
     }
     if (MR::testCorePadTriggerA(0)) {
-        if (sPillBack != nullptr && sPillBack->isPointing()) {
+        if (sPillBack != nullptr && sPillBack->isHot()) {
             CloseTouchSub();
             return true;
         }
         ChangeTouchRow(sTouchSel, +1);
     }
 
-    const bool onBack = sPillBack != nullptr && sPillBack->isPointing();
+    const bool onBack = sPillBack != nullptr && sPillBack->isHot();
     const bool clicked = win_pointer_pressed() != 0;
     if (clicked) {
         if (onBack) {
@@ -1765,7 +1900,9 @@ bool HandleTouchSub() {
                 StartAnim(2, sign);
                 MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM", -1, -1);
             }
-            if (InRect(b.left, px, py)) {
+            if (row == T_RESET) {
+                ResetTouchDefaults();
+            } else if (InRect(b.left, px, py)) {
                 ChangeTouchRow(row, -1);
             } else if (InRect(b.right, px, py)) {
                 ChangeTouchRow(row, +1);
@@ -1807,7 +1944,7 @@ bool HandleOpen() {
         Change(sSel, +1);
     }
     if (MR::testCorePadTriggerA(0)) {
-        if (sPillBack != nullptr && sPillBack->isPointing()) {
+        if (sPillBack != nullptr && sPillBack->isHot()) {
             Close();
             return true;
         }
@@ -1818,10 +1955,10 @@ bool HandleOpen() {
     // A click on a value pill changes the value; on "Volver" it closes; anywhere else it is the stock B (back). The latch
     // keeps a mouse click distinct from a gamepad B press, so holding the pad's B while the hand rests over a pill still
     // closes the panel. A pill that is not drawn (there is no value past the end) is not a target.
-    const bool onBack = sPillBack != nullptr && sPillBack->isPointing();
-    const bool onLeft = sPillLeft != nullptr && sPillLeft->isPointing();
-    const bool onCenter = sPillCenter != nullptr && sPillCenter->isPointing();
-    const bool onRight = sPillRight != nullptr && sPillRight->isPointing();
+    const bool onBack = sPillBack != nullptr && sPillBack->isHot();
+    const bool onLeft = sPillLeft != nullptr && sPillLeft->isHot();
+    const bool onCenter = sPillCenter != nullptr && sPillCenter->isHot();
+    const bool onRight = sPillRight != nullptr && sPillRight->isHot();
     const bool clicked = win_pointer_pressed() != 0;
     if (clicked && onBack) {
         Close();
@@ -1865,6 +2002,17 @@ int port_options_turnSelecting(void) {
         }
         UpdateSlide();
         UpdatePills();
+        if (sTouchSub) {
+            SyncTouchFromStore();
+            const bool editing = port_touch_overlay_dragging() != 0;
+            if (sTouchWasEditing && !editing) {
+                Save();
+                port_log("[options] touch controls saved");
+            }
+            sTouchWasEditing = editing;
+        } else {
+            sTouchWasEditing = false;
+        }
         return HandleOpen();
     }
 
@@ -1930,7 +2078,9 @@ void DrawTouchSubmenuShapes(const TouchMenuLayout& t, float px, float py) {
         const Col rim = selected ? block(kGold) : block(kRimRow);
         Col fill = selected ? block(kPillHot) : block(kPill);
         if (hot && !selected) fill = block(kPillHover);
+        if (row == T_RESET && selected) fill = block(kPillHover);
         AddPill(b.row.x0, y0, b.row.x1, y1, (y1 - y0) * 0.24f, fill, rim);
+        if (row == T_RESET) continue;
 
         // Arrow buttons: a slightly brighter pad when the pointer is over it or the row is selected.
         const bool leftHot = InRect(b.left, px, py);
@@ -1941,76 +2091,26 @@ void DrawTouchSubmenuShapes(const TouchMenuLayout& t, float px, float py) {
         if (rightHot) {
             AddRoundRect(b.right.x0 + 1.0f, y0 + 3.0f, b.right.x1 - 2.0f, y1 - 3.0f, (y1 - y0) * 0.20f, block(kPillHot));
         }
-        // Left triangle, centred in its box.
+        // Left arrow (decrease), pointing left, and right arrow (increase), pointing right, centred in their boxes.
         const float tri = (y1 - y0) * 0.20f;
         const float ly = (y0 + y1) * 0.5f;
         const float lx = (b.left.x0 + b.left.x1) * 0.5f;
         const Col ac = leftHot ? block(kWhite) : (selected ? block(kGold) : block(kSoft));
         {
-            Vtx a = {lx + tri * 0.75f, ly, ac.r, ac.g, ac.b, ac.a};
-            Vtx b1 = {lx - tri * 0.55f, ly - tri, ac.r, ac.g, ac.b, ac.a};
-            Vtx c = {lx - tri * 0.55f, ly + tri, ac.r, ac.g, ac.b, ac.a};
+            Vtx a = {lx - tri * 0.75f, ly, ac.r, ac.g, ac.b, ac.a};
+            Vtx b1 = {lx + tri * 0.55f, ly - tri, ac.r, ac.g, ac.b, ac.a};
+            Vtx c = {lx + tri * 0.55f, ly + tri, ac.r, ac.g, ac.b, ac.a};
             AddTri(a, b1, c);
         }
-        // Right triangle.
         const float rx = (b.right.x0 + b.right.x1) * 0.5f;
         const Col rc = rightHot ? block(kWhite) : (selected ? block(kGold) : block(kSoft));
         {
-            Vtx a = {rx - tri * 0.75f, ly, rc.r, rc.g, rc.b, rc.a};
-            Vtx b1 = {rx + tri * 0.55f, ly - tri, rc.r, rc.g, rc.b, rc.a};
-            Vtx c = {rx + tri * 0.55f, ly + tri, rc.r, rc.g, rc.b, rc.a};
+            Vtx a = {rx + tri * 0.75f, ly, rc.r, rc.g, rc.b, rc.a};
+            Vtx b1 = {rx - tri * 0.55f, ly - tri, rc.r, rc.g, rc.b, rc.a};
+            Vtx c = {rx - tri * 0.55f, ly + tri, rc.r, rc.g, rc.b, rc.a};
             AddTri(a, b1, c);
         }
     }
-
-    // Preview frame (a 16:9 phone screen) with a rim and dark body.
-    const float vx0 = t.prevX0;
-    const float vy0 = t.prevY0 + sEnterY;
-    const float vx1 = vx0 + t.prevW;
-    const float vy1 = vy0 + t.prevH;
-    AddPill(vx0 - 2.0f, vy0 - 2.0f, vx1 + 2.0f, vy1 + 2.0f, 8.0f, block(kPreviewBg), block(kGoldDim));
-    AddRoundRect(vx0, vy0, vx1, vy1, 6.0f, block(kPreviewBg));
-
-    // The controls at the size of the preview window, using the same shared layout as Android.
-    PortTouchLayout pl{};
-    port_touch_overlay_layout(t.prevW, t.prevH, &sOpt.touch, &pl);
-    auto tx = [vx0](float x) { return x + vx0; };
-    auto ty = [vy0](float y) { return y + vy0; };
-    const float op = static_cast<float>(sOpt.touch.opacity) / 100.0f;
-    auto O = [op, alphaMul](Col c) {
-        c.a = static_cast<unsigned char>(static_cast<float>(c.a) * op * alphaMul + 0.5f);
-        return c;
-    };
-    const Col rimC = O(Col{255, 205, 92, 235});
-    const Col bodyC = O(Col{40, 62, 104, 230});
-    const Col body2C = O(Col{24, 40, 72, 230});
-    const Col knobC = O(Col{255, 224, 150, 245});
-    auto circleCtl = [&](const PortTouchCircle& c, Col rim, Col fill, int segs) {
-        AddCircle(tx(c.x), ty(c.y), c.r, rim, segs);
-        AddCircle(tx(c.x), ty(c.y), c.r - 2.0f, fill, segs);
-    };
-    circleCtl(pl.joy, rimC, body2C, 28);
-    circleCtl(pl.dpad, rimC, bodyC, 24);
-    {
-        const float dx = tx(pl.dpad.x), dy = ty(pl.dpad.y);
-        const float rr = pl.dpad.r * 0.56f;
-        const float bar = pl.dpad.r * 0.17f;
-        AddRoundRect(dx - rr, dy - bar, dx + rr, dy + bar, bar, O(Col{235, 242, 248, 230}));
-        AddRoundRect(dx - bar, dy - rr, dx + bar, dy + rr, bar, O(Col{235, 242, 248, 230}));
-    }
-    // Stick knob: shown deflected a little towards the top-right so the travel setting is visible.
-    {
-        const float ox = pl.travel * 0.62f * 0.7071f;
-        const float oy = -pl.travel * 0.62f * 0.7071f;
-        AddCircle(tx(pl.joy.x + ox), ty(pl.joy.y + oy), pl.stick.r, knobC, 24);
-        AddCircle(tx(pl.joy.x + ox), ty(pl.joy.y + oy), pl.stick.r * 0.55f, O(Col{255, 250, 240, 240}), 20);
-    }
-    circleCtl(pl.a, rimC, bodyC, 22);
-    circleCtl(pl.b, rimC, bodyC, 22);
-    circleCtl(pl.c, rimC, bodyC, 22);
-    circleCtl(pl.z, rimC, bodyC, 22);
-    circleCtl(pl.spin, rimC, bodyC, 22);
-    circleCtl(pl.start, rimC, bodyC, 22);
 
     Projection(t.w, t.h);
     DrawShapes();
@@ -2032,41 +2132,28 @@ void DrawTouchSubmenuText(const nw4r::ut::Font* font, const TouchMenuLayout& t) 
         const float y1 = b.row.y1 + sEnterY;
         const float rowH = y1 - y0;
         const bool selected = row == sTouchSel;
-        const float labelSize = t.h * 0.0255f;
-        const float valueSize = t.h * 0.0265f;
+        if (row == T_RESET) {
+            const float resetSize = t.h * 0.0255f;
+            const float resetY = y0 + (rowH - resetSize) * 0.50f;
+            DrawShadowedText(writer, font, Strings().touchRows[row], (b.row.x0 + b.row.x1) * 0.5f, resetY, resetSize, 1,
+                             selected ? block(kWhite) : block(kSoft));
+            continue;
+        }
+        const float labelSize = t.h * 0.0235f;
+        const float valueSize = t.h * 0.025f;
         const float labelY = y0 + (rowH - labelSize) * 0.50f;
         const float valueY = y0 + (rowH - valueSize) * 0.50f;
         const Col labelCol = selected ? block(kWhite) : block(Col{214, 224, 240, 255});
         const Col valueCol = selected ? block(kGold) : block(kSoft);
-        DrawShadowedText(writer, font, Strings().touchRows[row], b.row.x0 + t.w * 0.014f, labelY, labelSize, 0, labelCol);
+        DrawShadowedText(writer, font, Strings().touchRows[row], b.row.x0 + t.w * 0.010f, labelY, labelSize, 0, labelCol);
         char value[24];
         FormatTouchValue(row, TouchValue(row), value, sizeof value);
         DrawShadowedText(writer, font, value, (b.value.x0 + b.value.x1) * 0.5f, valueY, valueSize, 1, valueCol);
     }
 
-    // Selected row's description in the lower-left area.
+    // Selected row's description in the strip between the rows and the controls.
     DrawShadowedText(writer, font, Strings().touchDescs[sTouchSel], t.descX, t.descY + sEnterY, t.descSize, 1,
                      block(kGold));
-
-    // Preview caption and the labels on its buttons.
-    DrawShadowedText(writer, font, Strings().touchPreview, t.prevX0 + t.prevW * 0.5f, t.prevCaptionY + sEnterY,
-                     t.prevCaptionSize, 1, block(kSoft));
-
-    PortTouchLayout pl{};
-    port_touch_overlay_layout(t.prevW, t.prevH, &sOpt.touch, &pl);
-    const float vy0 = t.prevY0 + sEnterY;
-    const Col lab = block(kWhite);
-    auto labelAt = [&](const PortTouchCircle& c, const char* text, float size) {
-        const float cx = c.x + t.prevX0;
-        const float cy = c.y + vy0;
-        DrawShadowedText(writer, font, text, cx, cy - size * 0.52f, size, 1, lab);
-    };
-    labelAt(pl.a, "A", pl.a.r * 1.15f);
-    labelAt(pl.b, "B", pl.b.r * 1.15f);
-    labelAt(pl.c, "C", pl.c.r * 1.15f);
-    labelAt(pl.z, "Z", pl.z.r * 1.15f);
-    labelAt(pl.spin, "Spin", pl.spin.r * 0.74f);
-    labelAt(pl.start, "Start", pl.start.r * 0.66f);
 
     DrawShadowedText(writer, font, Strings().touchHint, t.w * 0.5f, t.hintY, t.hintSize, 1, Faded(kFooter));
 
@@ -2155,10 +2242,11 @@ void port_options_apply_startup(void) {
         port_language_set(sOpt.language);
     }
     UpdateUiLanguage();
-    port_log("[options] startup: %s, %s, sfx %d%%, bgm %d%%, fps overlay %s, fps limit %d, antialiasing %s, language %s, "
+    port_log("[options] startup: %s, %s, widescreen %s, sfx %d%%, bgm %d%%, fps overlay %s, fps limit %d, "
+             "antialiasing %s, language %s, "
              "touch opacity %d%%, scale %d%%, offset %d%%/%d%%",
-             kRes[sOpt.res].label, Strings().screenModes[sOpt.screenMode], sOpt.sfx * 10, sOpt.bgm * 10,
-             sOpt.fpsOverlay ? "on" : "off", sOpt.fpsLimit, Strings().aaModes[sOpt.aaMode],
+             kRes[sOpt.res].label, Strings().screenModes[sOpt.screenMode], sOpt.wide ? "on" : "off", sOpt.sfx * 10,
+             sOpt.bgm * 10, sOpt.fpsOverlay ? "on" : "off", sOpt.fpsLimit, Strings().aaModes[sOpt.aaMode],
              sOpt.language[0] != '\0' ? sOpt.language : "(disc)", sOpt.touch.opacity, sOpt.touch.scale, sOpt.touch.posX,
              sOpt.touch.posY);
 }

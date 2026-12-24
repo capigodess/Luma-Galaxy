@@ -20,6 +20,10 @@
 //   stickTravel  25..100  how far the stick knob travels, % of the stick radius
 //   leftOffX/Y  -25..25   extra shift of the left block (stick + D-pad)
 //   rightOffX/Y -25..25   extra shift of the right block (face buttons + Start)
+//   joy/dpad/a/b/c/z/spin/start OffX/Y  -2000..2000  individual drag
+//                         offsets for each control, in tenths of a percent of
+//                         the window's short side (1000 = 100 %, 0.72 px steps
+//                         on a 720-pixel-tall phone)
 #pragma once
 
 #ifdef __cplusplus
@@ -50,7 +54,10 @@ enum {
     PORT_TOUCH_TRAVEL_MIN = 25,
     PORT_TOUCH_TRAVEL_MAX = 100,
     PORT_TOUCH_TRAVEL_DEFAULT = 55,
-    PORT_TOUCH_TRAVEL_STEP = 5
+    PORT_TOUCH_TRAVEL_STEP = 5,
+    PORT_TOUCH_PART_MIN = -2000,
+    PORT_TOUCH_PART_MAX = 2000,
+    PORT_TOUCH_PART_DEFAULT = 0
 };
 
 typedef struct PortTouchOverlay {
@@ -68,6 +75,14 @@ typedef struct PortTouchOverlay {
     int leftOffY;
     int rightOffX;
     int rightOffY;
+    int joyOffX, joyOffY;
+    int dpadOffX, dpadOffY;
+    int aOffX, aOffY;
+    int bOffX, bOffY;
+    int cOffX, cOffY;
+    int zOffX, zOffY;
+    int spinOffX, spinOffY;
+    int startOffX, startOffY;
 } PortTouchOverlay;
 
 typedef struct PortTouchCircle {
@@ -90,6 +105,11 @@ void port_touch_overlay_defaults(PortTouchOverlay* out);
 // to its range.
 void port_touch_overlay_get(PortTouchOverlay* out);
 void port_touch_overlay_set(const PortTouchOverlay* in);
+
+// Set while a control is being dragged in the full-screen editor; the Options
+// screen uses it to save once the drag ends instead of on every touch move.
+void port_touch_overlay_set_dragging(int dragging);
+int port_touch_overlay_dragging(void);
 
 // Lays out the controls for a w x h window. `in` may be NULL to use the store.
 // Growing the controls keeps them near their corners, the offsets then move

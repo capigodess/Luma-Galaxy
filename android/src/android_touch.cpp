@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "port/port.h"
+#include "port/screen_aspect.h"
 #include "port/tilt_gain.h"
 #include "port/touch_overlay.h"
 #include "ui_canvas.h"
@@ -70,10 +71,43 @@ enum Control {
 struct Finger {
     int id = -1;
     int control = CTL_NONE;
+    bool held = false;          // this finger incremented the control's hold count
+    float downX = 0.0f, downY = 0.0f;
+    int startOffX = 0, startOffY = 0;  // editor drag start offsets (tenths of a percent)
 };
 
 const int kMaxFingers = 10;
 Finger sFingers[kMaxFingers];
+int sEditorDrags = 0;  // fingers dragging controls in the Touch overlay editor
+
+// The per-control drag offsets of PortTouchOverlay for a control id.
+void PartOffsets(const PortTouchOverlay& o, int control, int* x, int* y) {
+    switch (control) {
+    case CTL_JOY: *x = o.joyOffX; *y = o.joyOffY; break;
+    case CTL_DPAD: *x = o.dpadOffX; *y = o.dpadOffY; break;
+    case CTL_A: *x = o.aOffX; *y = o.aOffY; break;
+    case CTL_B: *x = o.bOffX; *y = o.bOffY; break;
+    case CTL_C: *x = o.cOffX; *y = o.cOffY; break;
+    case CTL_Z: *x = o.zOffX; *y = o.zOffY; break;
+    case CTL_SPIN: *x = o.spinOffX; *y = o.spinOffY; break;
+    case CTL_START: *x = o.startOffX; *y = o.startOffY; break;
+    default: *x = 0; *y = 0; break;
+    }
+}
+
+void SetPartOffsets(PortTouchOverlay& o, int control, int x, int y) {
+    switch (control) {
+    case CTL_JOY: o.joyOffX = x; o.joyOffY = y; break;
+    case CTL_DPAD: o.dpadOffX = x; o.dpadOffY = y; break;
+    case CTL_A: o.aOffX = x; o.aOffY = y; break;
+    case CTL_B: o.bOffX = x; o.bOffY = y; break;
+    case CTL_C: o.cOffX = x; o.cOffY = y; break;
+    case CTL_Z: o.zOffX = x; o.zOffY = y; break;
+    case CTL_SPIN: o.spinOffX = x; o.spinOffY = y; break;
+    case CTL_START: o.startOffX = x; o.startOffY = y; break;
+    default: break;
+    }
+}
 
 int sWidth = 0, sHeight = 0;
 std::atomic<int> sStickXQ{0}, sStickYQ{0};  // stick * 10000, written by the activity thread
@@ -114,14 +148,16 @@ void RaiseHold(int control, int delta) {
     sHold[control].fetch_add(delta, std::memory_order_relaxed);
 }
 
-// A touch on the picture aims the star pointer. The picture is the 16:9
-// rectangle the renderer shows (letterboxed on a wider phone), so the window
-// point is mapped into it and clamped to its edges.
+// A touch on the picture aims the star pointer. The picture is the rectangle
+// the renderer fills with the current effective aspect, so the window point is
+// mapped into it (the whole window on a phone; bars only when the window is
+// narrower than 16:9) and clamped to its edges.
 void SetPointer(float x, float y) {
-    float pw = static_cast<float>(sWidth), ph = static_cast<float>(sWidth) * 9.0f / 16.0f;
+    const float aspect = port_screen_aspect();
+    float pw = static_cast<float>(sWidth), ph = pw / aspect;
     if (ph > static_cast<float>(sHeight)) {
         ph = static_cast<float>(sHeight);
-        pw = static_cast<float>(sHeight) * 16.0f / 9.0f;
+        pw = ph * aspect;
     }
     const float ox = (static_cast<float>(sWidth) - pw) * 0.5f;
     const float oy = (static_cast<float>(sHeight) - ph) * 0.5f;
@@ -147,6 +183,35 @@ int HitTest(const Layout& l, float x, float y) {
     if (Distance(l.dpad, x, y) <= l.dpad.r * 1.10f) return CTL_DPAD;
     if (Distance(l.joy, x, y) <= l.joy.r * 1.15f) return CTL_JOY;
     return CTL_SCREEN;
+}
+
+// Editor picking: when controls overlap after being moved, grab the one whose
+// centre is nearest the finger (relative to its own radius), not by fixed order.
+int HitTestNearest(const Layout& l, float x, float y) {
+    struct Cand {
+        int id;
+        const Circle* c;
+        float tol;
+    };
+    const Cand cs[] = {
+        {CTL_START, &l.start, 1.15f}, {CTL_SPIN, &l.spin, 1.15f}, {CTL_A, &l.a, 1.15f},
+        {CTL_B, &l.b, 1.15f},         {CTL_C, &l.c, 1.15f},         {CTL_Z, &l.z, 1.15f},
+        {CTL_DPAD, &l.dpad, 1.10f},   {CTL_JOY, &l.joy, 1.15f},
+    };
+    int best = CTL_NONE;
+    float bestRatio = 1e30f;
+    for (const Cand& cand : cs) {
+        const float reach = cand.c->r * cand.tol;
+        const float d = Distance(*cand.c, x, y);
+        if (d <= reach) {
+            const float ratio = d / (reach > 0.0f ? reach : 1.0f);
+            if (ratio < bestRatio) {
+                bestRatio = ratio;
+                best = cand.id;
+            }
+        }
+    }
+    return best == CTL_NONE ? CTL_SCREEN : best;
 }
 
 // ---------------------------------------------------------------------------
@@ -506,9 +571,11 @@ void android_touch_event(int action, int pointerId, float x, float y) {
     }
 
     if (port_options_touch_fullscreen() != 0) {
-        // The full-screen Touch overlay submenu owns the screen: a touch
-        // anywhere on the picture aims the star pointer and latches a click
-        // for the panel; no overlay control is active underneath it.
+        // The full-screen Touch overlay submenu owns the screen. A touch on one of
+        // the real-size controls being shown drags that control (no button press);
+        // a touch anywhere else aims the star pointer and latches a click for the
+        // panel's rows, arrows and Volver pill.
+        if (sWidth <= 0 || sHeight <= 0) return;
         if (action == TOUCH_DOWN) {
             if (!finger) {
                 for (Finger& f : sFingers) {
@@ -520,20 +587,57 @@ void android_touch_event(int action, int pointerId, float x, float y) {
             }
             if (!finger) return;
             finger->id = pointerId;
-            finger->control = CTL_SCREEN;
-            RaiseHold(CTL_SCREEN, 1);
-            SetPointer(x, y);
-            sPointerPress.store(1);
+            finger->downX = x;
+            finger->downY = y;
+            const int hit = HitTestNearest(l, x, y);
+            if (hit != CTL_SCREEN) {
+                PortTouchOverlay o{};
+                port_touch_overlay_get(&o);
+                PartOffsets(o, hit, &finger->startOffX, &finger->startOffY);
+                finger->control = hit;
+                finger->held = false;
+                if (sEditorDrags == 0) port_touch_overlay_set_dragging(1);
+                ++sEditorDrags;
+            } else {
+                finger->control = CTL_SCREEN;
+                finger->held = true;
+                RaiseHold(CTL_SCREEN, 1);
+                SetPointer(x, y);
+                sPointerPress.store(1);
+            }
         } else if (!finger) {
             return;
         } else if (action == TOUCH_MOVE) {
-            if (finger->control == CTL_SCREEN) SetPointer(x, y);
+            if (finger->control == CTL_SCREEN) {
+                SetPointer(x, y);
+            } else if (finger->control != CTL_NONE) {
+                const float shortSide = static_cast<float>(sHeight);
+                PortTouchOverlay o{};
+                port_touch_overlay_get(&o);
+                const int nx = finger->startOffX +
+                               static_cast<int>(lroundf((x - finger->downX) / shortSide * 1000.0f));
+                const int ny = finger->startOffY +
+                               static_cast<int>(lroundf((y - finger->downY) / shortSide * 1000.0f));
+                SetPartOffsets(o, finger->control, nx, ny);
+                port_touch_overlay_set(&o);
+            }
         } else if (action == TOUCH_UP) {
-            RaiseHold(finger->control, -1);
+            if (finger->held) {
+                RaiseHold(finger->control, -1);
+            } else if (finger->control != CTL_NONE && finger->control != CTL_SCREEN) {
+                if (sEditorDrags > 0) --sEditorDrags;
+                if (sEditorDrags == 0) port_touch_overlay_set_dragging(0);
+            }
             finger->id = -1;
             finger->control = CTL_NONE;
+            finger->held = false;
         }
         return;
+    }
+    // Leaving the editor with a finger still down must not leave the drag latch set.
+    if (sEditorDrags != 0) {
+        sEditorDrags = 0;
+        port_touch_overlay_set_dragging(0);
     }
 
     if (action == TOUCH_DOWN) {
@@ -548,6 +652,7 @@ void android_touch_event(int action, int pointerId, float x, float y) {
         if (!finger) return;
         finger->id = pointerId;
         finger->control = HitTest(l, x, y);
+        finger->held = true;
         RaiseHold(finger->control, 1);
         if (finger->control == CTL_JOY) {
             SetStickFromJoy(l, x, y);
@@ -576,7 +681,7 @@ void android_touch_event(int action, int pointerId, float x, float y) {
     }
 
     if (action == TOUCH_UP) {
-        RaiseHold(finger->control, -1);
+        if (finger->held) RaiseHold(finger->control, -1);
         if (finger->control == CTL_JOY) {
             sStickXQ.store(0);
             sStickYQ.store(0);
@@ -585,16 +690,22 @@ void android_touch_event(int action, int pointerId, float x, float y) {
         }
         finger->id = -1;
         finger->control = CTL_NONE;
+        finger->held = false;
     }
 }
 
 void android_touch_release_all(void) {
     for (Finger& f : sFingers) {
-        if (f.id >= 0) {
+        if (f.id >= 0 && f.held) {
             RaiseHold(f.control, -1);
         }
         f.id = -1;
         f.control = CTL_NONE;
+        f.held = false;
+    }
+    if (sEditorDrags != 0) {
+        sEditorDrags = 0;
+        port_touch_overlay_set_dragging(0);
     }
     sStickXQ.store(0);
     sStickYQ.store(0);
@@ -759,18 +870,23 @@ void android_touch_draw(int winW, int winH, int controls, int showFps, int fps) 
         if (sMessageTex) {
             DrawTex(sMessageTex, 0.0f, 0.0f, static_cast<float>(winW), static_cast<float>(winH), 1.0f);
         }
-    } else if (controls && port_options_touch_fullscreen() == 0) {
+    } else if (controls) {
+        // In the Touch overlay editor the real overlay is drawn full-size exactly as in play (full opacity, no pressed
+        // states) so its controls can be dragged on top of the Options page; otherwise it is the normal on-screen pad.
+        const bool editor = port_options_touch_fullscreen() != 0;
         const Layout l = MakeLayout(static_cast<float>(winW), static_cast<float>(winH));
-        auto pressed = [](int c) { return c > CTL_NONE && c < CTL_COUNT && sHold[c].load() > 0; };
+        auto pressed = [editor](int c) {
+            return !editor && c > CTL_NONE && c < CTL_COUNT && sHold[c].load() > 0;
+        };
         PortTouchOverlay settings{};
         port_touch_overlay_get(&settings);
-        const float alpha = static_cast<float>(settings.opacity) / 100.0f;
+        const float alpha = editor ? 1.0f : static_cast<float>(settings.opacity) / 100.0f;
 
         for (Art& a : sArt) LoadArt(a);
 
         // The stick's knob follows the finger while the base stays put.
-        const float sx = static_cast<float>(sStickXQ.load()) / 10000.0f;
-        const float sy = static_cast<float>(sStickYQ.load()) / 10000.0f;
+        const float sx = editor ? 0.0f : static_cast<float>(sStickXQ.load()) / 10000.0f;
+        const float sy = editor ? 0.0f : static_cast<float>(sStickYQ.load()) / 10000.0f;
         Circle knob = l.stick;
         knob.x += sx * l.travel;
         knob.y -= sy * l.travel;
@@ -778,7 +894,7 @@ void android_touch_draw(int winW, int winH, int controls, int showFps, int fps) 
         DrawArt(ART_JOYBASE, l.joy, 1.0f, 1.0f, alpha);
         DrawArt(ART_STICK, knob, 1.0f, 1.0f, alpha);
 
-        int dir = sDpadDir.load();
+        int dir = editor ? 0 : sDpadDir.load();
         const float dpadScale = dir ? 0.94f : 1.0f;
         DrawArt(ART_DPAD, l.dpad, dpadScale, dir ? 0.82f : 1.0f, alpha);
 

@@ -7,6 +7,7 @@
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SystemUtil.hpp"
+#include "port/screen_aspect.h"
 #include <JSystem/JUtility/JUTTexture.hpp>
 
 namespace {
@@ -134,7 +135,7 @@ void ImageEffectLocalUtil::sendTextureVertex(s32 divisions, s32 tile) {
 #pragma push
 #pragma global_optimizer off
 void ImageEffectLocalUtil::blurTexture(JUTTexture* pTexture, s32 divisions, s32 tile, u32 sampleCount, f32 radius, f32 intensity) {
-    f32 aspect = MR::isScreen16Per9() ? 1.333f : 1.0f;
+    f32 aspect = MR::isScreen16Per9() ? 0.75f * port_screen_aspect() : 1.0f;
     f32 verticalRadius = radius * aspect;
     s32 sampleIntensity = 255.0f * intensity / sampleCount;
 

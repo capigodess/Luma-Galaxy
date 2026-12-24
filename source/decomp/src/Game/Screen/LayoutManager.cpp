@@ -13,6 +13,7 @@
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StringUtil.hpp"
 #include "Game/Util/SystemUtil.hpp"
+#include "port/screen_aspect.h"
 #include <JSystem/JUtility/JUTTexture.hpp>
 #include <cstdio>
 #include <cstring>
@@ -192,7 +193,7 @@ void LayoutManager::movement() {
 void LayoutManager::calcAnim() {
     if (MR::isScreen16Per9()) {
         nw4r::math::VEC2 scale;
-        scale.x = 0.75f;
+        scale.x = (4.0f / 3.0f) / port_screen_aspect();
         scale.y = 1.0f;
         mDrawInfo.SetLocationAdjustScale(scale);
     } else {

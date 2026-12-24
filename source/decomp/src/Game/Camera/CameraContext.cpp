@@ -2,6 +2,7 @@
 #include "Game/Util/MathUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SystemUtil.hpp"
+#include "port/screen_aspect.h"
 
 #ifdef TARGET_PC
 #include "port/reduced_motion.h"
@@ -120,9 +121,7 @@ void CameraContext::initParams() {
     mViewInv.invert(mViewInv);
 
     mFovy = zoomedFovy(45.0f, true);
-    const f32 height = MR::getScreenHeight();
-    const f32 width = MR::getScreenWidth();
-    mAspectRatio = width / height;
+    mAspectRatio = getAspect();
     mNearZ = 100.0f;
     mFarZ = 800000.0f;
 
@@ -141,7 +140,7 @@ const TPos3f& CameraContext::getInvViewMtx() const {
 
 f32 CameraContext::getAspect() const {
     if (MR::isScreen16Per9()) {
-        return 16.0f / 9.0f;
+        return port_screen_aspect();
     } else {
         return static_cast< f32 >(MR::getScreenWidth()) / MR::getScreenHeight();
     }

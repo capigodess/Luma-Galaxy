@@ -25,6 +25,7 @@
 
 #include "android_touch.h"
 #include "port/port.h"
+#include "port/screen_aspect.h"
 #include "vgx_android.h"
 
 // The back end declares these itself: the GLES2 headers stop at 2.0.
@@ -52,7 +53,9 @@ uint64_t NowNs() {
     return static_cast<uint64_t>(port_host_time_ns());
 }
 
-const double kPictureAspect = 16.0 / 9.0;
+double PictureAspect() {
+    return static_cast<double>(port_screen_aspect());
+}
 
 void FitRect(int dw, int dh, int& ox, int& oy, int& outW, int& outH) {
     if (dw <= 0 || dh <= 0) {
@@ -61,11 +64,12 @@ void FitRect(int dw, int dh, int& ox, int& oy, int& outW, int& outH) {
         outH = dh;
         return;
     }
+    const double aspect = PictureAspect();
     outW = dw;
-    outH = static_cast<int>(static_cast<double>(dw) / kPictureAspect + 0.5);
+    outH = static_cast<int>(static_cast<double>(dw) / aspect + 0.5);
     if (outH > dh) {
         outH = dh;
-        outW = static_cast<int>(static_cast<double>(dh) * kPictureAspect + 0.5);
+        outW = static_cast<int>(static_cast<double>(dh) * aspect + 0.5);
     }
     if (outW < 1) outW = 1;
     if (outH < 1) outH = 1;
@@ -135,6 +139,7 @@ bool EnsureSurface() {
     }
     eglQuerySurface(g_dpy, g_surf, EGL_WIDTH, &g_surfW);
     eglQuerySurface(g_dpy, g_surf, EGL_HEIGHT, &g_surfH);
+    if (g_surfW > 0 && g_surfH > 0) port_screen_set_size(g_surfW, g_surfH);
     // Never wait for vblank in the swap: the game's own pacing and the FPS cap
     // decide the cadence (as on the desktop host).
     eglSwapInterval(g_dpy, 0);

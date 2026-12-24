@@ -14,6 +14,7 @@
 #include "Game/Util/SingletonHolder.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include "Game/Util/SystemUtil.hpp"
+#include "port/screen_aspect.h"
 #include <JSystem/JKernel/JKRDisposer.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <JSystem/JUtility/JUTVideo.hpp>
@@ -77,19 +78,29 @@ void MoviePlayerSimple::draw() const {
     } else {
         drawCinemaFrame();
 
-        u32 frameBufferWidth;
-
+        // The movie fills a wide picture without stretching: on 16:9 it keeps
+        // its native size with the cinema bars above and below; on wider
+        // screens it spans the full EFB width and grows vertically with the
+        // aspect, so the extra height is cropped top/bottom instead of leaving
+        // side bars.
+        s32 frameBufferWidth = static_cast<s32>(MR::getFrameBufferWidth());
+        const s32 ySize = static_cast<s32>(mMovie->mVideoInfo.ySize);
+        s32 movieHeight = ySize;
         if (MR::isScreen16Per9()) {
-            frameBufferWidth = MR::getFrameBufferWidth();
+            const f32 baseAspect = 16.0f / 9.0f;
+            const f32 aspect = port_screen_aspect();
+            if (aspect > baseAspect) {
+                movieHeight = static_cast<s32>(static_cast<f32>(ySize) * aspect / baseAspect + 0.5f);
+            }
         } else {
             frameBufferWidth = 832;
         }
 
-        u32 ySize = mMovie->mVideoInfo.ySize;
-        u32 v4 = (MR::getFrameBufferWidth() - frameBufferWidth) / 2;
-        u32 v5 = (MR::getFrameBufferHeight() - ySize) / 2;
+        const s32 v4 = (static_cast<s32>(MR::getFrameBufferWidth()) - frameBufferWidth) / 2;
+        const s32 v5 = (static_cast<s32>(MR::getFrameBufferHeight()) - movieHeight) / 2;
         THPGXSetTexObjFilter(GX_LINEAR);
-        mMovie->mCurrentFrame = mPlayerWrapper->drawCurrentFrame(JUTVideo::getManager()->getRenderMode(), v4, v5, frameBufferWidth, ySize);
+        mMovie->mCurrentFrame = mPlayerWrapper->drawCurrentFrame(JUTVideo::getManager()->getRenderMode(), v4, v5,
+                                                                frameBufferWidth, movieHeight);
     }
 }
 

@@ -14,6 +14,7 @@
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/SingletonHolder.hpp"
 #include "Game/Util/StringUtil.hpp"
+#include "port/screen_aspect.h"
 #include <JSystem/J2DGraph/J2DPicture.hpp>
 #include <JSystem/J3DGraphAnimator/J3DAnimation.hpp>
 #include <JSystem/JUtility/JUTTexture.hpp>
@@ -623,7 +624,7 @@ namespace MR {
         *pDrawInfo = pActor->getLayoutManager()->mDrawInfo;
         if (aspect) {
             pDrawInfo->mFlag.locationAdjust = true;
-            pDrawInfo->mLocationAdjustScale = nw4r::math::VEC2(0.75f, 1.0f);
+            pDrawInfo->mLocationAdjustScale = nw4r::math::VEC2((4.0f / 3.0f) / port_screen_aspect(), 1.0f);
         } else {
             pDrawInfo->mFlag.locationAdjust = false;
             pDrawInfo->mLocationAdjustScale = nw4r::math::VEC2(1.0f, 1.0f);

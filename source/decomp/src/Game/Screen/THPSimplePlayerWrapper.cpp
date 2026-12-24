@@ -359,14 +359,15 @@ s32 THPSimplePlayerWrapper::decode(s32 audio) {
     return 2;
 }
 
-s32 THPSimplePlayerWrapper::drawCurrentFrame(_GXRenderModeObj* rmode, u32 x, u32 y, u32 polyW, u32 polyH) {
+s32 THPSimplePlayerWrapper::drawCurrentFrame(_GXRenderModeObj* rmode, s32 x, s32 y, s32 polyW, s32 polyH) {
     if (mTextureSet[_310].frameNumber < 0) {
         return -1;
     }
 
     THPGXYuv2RgbSetup(rmode);
-    THPGXYuv2RgbDraw(mTextureSet[_310].ytexture, mTextureSet[_310].utexture, mTextureSet[_310].vtexture, x, y, mVideoInfo.xSize, mVideoInfo.ySize,
-                     polyW, polyH);
+    THPGXYuv2RgbDraw(mTextureSet[_310].ytexture, mTextureSet[_310].utexture, mTextureSet[_310].vtexture,
+                     static_cast<s16>(x), static_cast<s16>(y), mVideoInfo.xSize, mVideoInfo.ySize,
+                     static_cast<s16>(polyW), static_cast<s16>(polyH));
     THPGXRestore();
     s32 ret = mTextureSet[_310].frameNumber;
     _310 = _310 == 0;
