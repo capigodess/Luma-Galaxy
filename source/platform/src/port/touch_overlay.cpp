@@ -225,32 +225,42 @@ extern "C" void port_touch_overlay_layout(float w, float h, const PortTouchOverl
     o = Clamped(o);
 
     // The layout is built at stock size first, then the left cluster is scaled
-    // about the bottom-left corner, the face buttons about the bottom-right and
-    // Start about the top-right, so growing the controls keeps them near the
-    // edges; the offsets then shift them and every control is clamped on-screen.
+    // about the bottom-left corner and the right-hand controls about the
+    // bottom-right, so growing them keeps them near the edges; the offsets then
+    // shift them and every control is clamped on-screen.
     const float s = static_cast<float>(o.scale) / 100.0f;
     const float shortSide = h;
-    const float m = 0.030f * shortSide;
 
+    // Default placement follows Dolphin's on-screen pad (its 20:9 layout): the
+    // stick at the lower left with the D-pad beside it, and at the right edge
+    // Z at the top, B under it, A at the bottom corner, C low and to the left,
+    // Start (+) above C and Spin between Start and B. Every distance is a
+    // fraction of the short side, so the same shape fits 16:9 and wider screens.
     const float joyPct = static_cast<float>(o.joySize) / 100.0f;
     const float rJ = 0.130f * shortSide * joyPct;
-    l.joy = {m + rJ, shortSide - m - rJ, rJ};
+    l.joy = {0.227f * shortSide, 0.783f * shortSide, rJ};
     l.stick = {l.joy.x, l.joy.y, 0.055f * shortSide * joyPct};
     l.travel = rJ * static_cast<float>(o.stickTravel) / 100.0f;
 
-    const float rD = 0.075f * shortSide * static_cast<float>(o.dpadSize) / 100.0f;
-    l.dpad = {m + 2.0f * rJ + 0.11f * shortSide, shortSide - m - rJ, rD};
+    const float rD = 0.110f * shortSide * static_cast<float>(o.dpadSize) / 100.0f;
+    l.dpad = {0.580f * shortSide, 0.742f * shortSide, rD};
 
-    const float rB = 0.072f * shortSide * static_cast<float>(o.buttonSize) / 100.0f;
-    const float gap = 2.30f * static_cast<float>(o.buttonGap) / 100.0f * rB;
-    l.a = {w - m - rB, shortSide - m - rB, rB};
-    l.b = {l.a.x - gap, l.a.y, rB};
-    l.c = {l.b.x, l.a.y - gap, rB};
-    l.z = {l.a.x, l.a.y - gap, rB};
-    l.spin = {l.b.x - gap, l.a.y, rB};
-
+    const float btnPct = static_cast<float>(o.buttonSize) / 100.0f;
+    const float gapPct = static_cast<float>(o.buttonGap) / 100.0f;
+    const float rA = 0.080f * shortSide * btnPct;
+    const float rB = 0.094f * shortSide * btnPct;
+    const float rC = 0.073f * shortSide * btnPct;
+    const float rZ = 0.085f * shortSide * btnPct;
+    const float rSpin = 0.075f * shortSide * btnPct;
     const float rS = 0.050f * shortSide * static_cast<float>(o.startSize) / 100.0f;
-    l.start = {w - m - rS, m + rS, rS};
+
+    l.a = {w - 0.224f * shortSide, 0.783f * shortSide, rA};
+    l.b = {w - 0.217f * shortSide, l.a.y - (rA + rB + 0.098f * shortSide * gapPct), rB};
+    l.z = {w - 0.217f * shortSide, l.b.y - (rB + rZ + 0.042f * shortSide * gapPct), rZ};
+    l.c = {l.a.x - (rA + rC + 0.230f * shortSide * gapPct), l.a.y + 0.022f * shortSide, rC};
+    l.start = {l.c.x, l.c.y - (rC + rS + 0.065f * shortSide * gapPct), rS};
+    l.spin = {l.c.x + (rC + rSpin + 0.020f * shortSide * gapPct),
+              l.c.y - (rC + rSpin + 0.030f * shortSide * gapPct), rSpin};
 
     auto fromLeft = [shortSide, s](PortTouchCircle& c) {
         c.x *= s;
@@ -260,11 +270,6 @@ extern "C" void port_touch_overlay_layout(float w, float h, const PortTouchOverl
     auto fromRight = [w, shortSide, s](PortTouchCircle& c) {
         c.x = w + (c.x - w) * s;
         c.y = shortSide + (c.y - shortSide) * s;
-        c.r *= s;
-    };
-    auto fromTopRight = [w, s](PortTouchCircle& c) {
-        c.x = w + (c.x - w) * s;
-        c.y *= s;
         c.r *= s;
     };
 
@@ -277,7 +282,7 @@ extern "C" void port_touch_overlay_layout(float w, float h, const PortTouchOverl
     fromRight(l.c);
     fromRight(l.z);
     fromRight(l.spin);
-    fromTopRight(l.start);
+    fromRight(l.start);
 
     const float gx = static_cast<float>(o.posX) / 100.0f * shortSide;
     const float gy = static_cast<float>(o.posY) / 100.0f * shortSide;

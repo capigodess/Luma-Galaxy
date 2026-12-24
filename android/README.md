@@ -111,7 +111,8 @@ centro quedan las filas de ajustes y la descripción de la fila seleccionada. Se
 maneja con Arriba/Abajo (elegir fila), Izquierda/Derecha, A o tocando las
 flechas de cada fila (cambiar valor) y B, Volver o el botón de atrás para salir.
 
-- **Opacidad** (`touch_opacity`): transparencia de los botones, 10 %–100 %.
+- **Opacidad** (`touch_opacity`): transparencia de los botones, 10 %–100 %
+  (60 % por defecto).
 - **Tamaño general** (`touch_scale`): escala de todos los controles, 50 %–150 %.
 - **Posición X** / **Posición Y** (`touch_pos_x`, `touch_pos_y`): desplazamiento
   de todos los controles, −25 %–+25 % del lado corto de la pantalla.
@@ -133,7 +134,11 @@ flechas de cada fila (cambiar valor) y B, Volver o el botón de atrás para sali
   overlay (incluidos los desplazamientos individuales) a sus valores iniciales.
 
 Todos los controles se recolocan alrededor de las esquinas y se limitan al área
-visible para que ninguno pueda quedar fuera de la pantalla. Mientras la página
+visible para que ninguno pueda quedar fuera de la pantalla. Por defecto se
+colocan con una disposición parecida a la de Dolphin: el joystick abajo a la
+izquierda, la cruceta a su lado, Z arriba a la derecha con B debajo, A abajo a
+la derecha, C a la izquierda de A, Start (+) encima de C y el giro entre Start y
+B. Mientras la página
 Overlay táctil está abierta, el overlay real se muestra a tamaño completo sin
 estados de pulsación y los toques sobre sus controles los arrastran; el resto de
 toques se usan para manejar las filas y flechas de la página. Los valores se

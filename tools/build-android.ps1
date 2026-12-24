@@ -45,14 +45,21 @@ $env:ANDROID_NDK_HOME = $ndk
 $env:PATH = "$jdk\bin;$buildTools;$sdk\platform-tools;$env:PATH"
 
 # ---------------------------------------------------------------------------
-# The touch art: the player's PNGs, scaled, premultiplied and packed as
-# assets/touch/*.rgba ("LGT1", width, height, RGBA rows).
+# The touch art: the player's PNGs, scaled (keeping their own aspect ratio),
+# premultiplied and packed as assets/touch/*.rgba ("LGT1", width, height,
+# RGBA rows). `size` is the longest side of the result.
 # ---------------------------------------------------------------------------
 Add-Type -AssemblyName System.Drawing
 
 function Convert-Art([string]$source, [string]$destination, [int]$size) {
     $img = [System.Drawing.Image]::FromFile($source)
-    $bmp = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
+    $iw = $img.Width
+    $ih = $img.Height
+    if ($iw -le 0 -or $ih -le 0) { $img.Dispose(); throw "Empty art $source" }
+    $scale = [double]$size / [double][Math]::Max($iw, $ih)
+    $ow = [Math]::Max(1, [int][Math]::Round($iw * $scale))
+    $oh = [Math]::Max(1, [int][Math]::Round($ih * $scale))
+    $bmp = [System.Drawing.Bitmap]::new($ow, $oh, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     # SourceCopy into a premultiplied surface: alpha is scaled correctly and
     # no transparent pixels' colour bleeds into the edges.
@@ -61,26 +68,26 @@ function Convert-Art([string]$source, [string]$destination, [int]$size) {
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
     $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
     $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
-    $g.DrawImage($img, [System.Drawing.Rectangle]::new(0, 0, $size, $size))
+    $g.DrawImage($img, [System.Drawing.Rectangle]::new(0, 0, $ow, $oh))
     $g.Dispose()
     $img.Dispose()
 
-    $rect = [System.Drawing.Rectangle]::new(0, 0, $size, $size)
+    $rect = [System.Drawing.Rectangle]::new(0, 0, $ow, $oh)
     $data = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
     $stride = $data.Stride
-    $src = New-Object byte[] ($stride * $size)
+    $src = New-Object byte[] ($stride * $oh)
     [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $src, 0, $src.Length)
     $bmp.UnlockBits($data)
     $bmp.Dispose()
 
-    $out = New-Object byte[] (12 + $size * $size * 4)
+    $out = New-Object byte[] (12 + $ow * $oh * 4)
     [System.Text.Encoding]::ASCII.GetBytes('LGT1').CopyTo($out, 0)
-    [BitConverter]::GetBytes([uint32]$size).CopyTo($out, 4)
-    [BitConverter]::GetBytes([uint32]$size).CopyTo($out, 8)
+    [BitConverter]::GetBytes([uint32]$ow).CopyTo($out, 4)
+    [BitConverter]::GetBytes([uint32]$oh).CopyTo($out, 8)
     $at = 12
-    for ($y = 0; $y -lt $size; $y++) {
+    for ($y = 0; $y -lt $oh; $y++) {
         $row = $y * $stride
-        for ($x = 0; $x -lt $size; $x++) {
+        for ($x = 0; $x -lt $ow; $x++) {
             $i = $row + $x * 4
             $b = $src[$i]; $gg = $src[$i + 1]; $r = $src[$i + 2]; $a = $src[$i + 3]
             if ($r -gt $a) { $r = $a }
@@ -91,6 +98,7 @@ function Convert-Art([string]$source, [string]$destination, [int]$size) {
         }
     }
     [System.IO.File]::WriteAllBytes($destination, $out)
+    Write-Host "art: $(Split-Path -Leaf $destination)  ${ow}x${oh}"
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $assets 'touch') | Out-Null
@@ -110,7 +118,6 @@ foreach ($item in $art) {
     if (-not (Test-Path $src)) { throw "Missing touch art $src" }
     $dst = Join-Path $assets ('touch\' + $item[1])
     Convert-Art $src $dst ([int]$item[2])
-    Write-Host "art: $($item[1])  $($item[2])x$($item[2])"
 }
 
 # ---------------------------------------------------------------------------

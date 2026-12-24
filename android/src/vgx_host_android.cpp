@@ -264,7 +264,7 @@ extern "C" int win_get_fps_overlay(void) {
     return g_fpsOverlay.load(std::memory_order_relaxed);
 }
 extern "C" void win_set_fps_limit(int limit) {
-    if (limit != 30 && limit != 60 && limit != 120 && limit != 240) limit = 60;
+    if (limit != 30 && limit != 60) limit = 60;
     g_fpsLimit.store(limit, std::memory_order_relaxed);
 }
 extern "C" int win_get_fps_limit(void) {

@@ -1,9 +1,11 @@
 // Touch controls for the Android port. See android_touch.h.
 //
 // The controls are laid out from the window's short side so the same code fits
-// a phone and a tablet: the Nunchuk's stick and the D-pad at the left, A, B, C,
-// Z and the spin button at the right in two rows, start at the top right. Any
-// finger on the picture that is not on a control moves the star pointer.
+// a phone and a tablet. By default they follow Dolphin's on-screen pad: the
+// Nunchuk's stick at the lower left with the D-pad beside it, and the right
+// hand's buttons in a column at the right edge (Z at the top, B under it, A at
+// the bottom) with C low and to the left, Start (+) above C and Spin between
+// them. Any finger on the picture that is not on a control moves the star pointer.
 #include "android_touch.h"
 
 #include <android/asset_manager.h>
@@ -368,7 +370,19 @@ void DrawArt(ArtId id, const Circle& c, float scale, float tint, float alpha) {
     Art& a = sArt[id];
     if (!a.tex) return;
     const float d = 2.0f * c.r * scale;
-    DrawTex(a.tex, c.x - d * 0.5f, c.y - d * 0.5f, d, d, tint, false, alpha);
+    if (d <= 0.0f) return;
+    // The PNGs keep their own aspect (B is tall, C is wide): fit the texture
+    // inside the control's square (2r) without stretching the art.
+    float w = d, h = d;
+    if (a.w > 0 && a.h > 0) {
+        const float aspect = static_cast<float>(a.w) / static_cast<float>(a.h);
+        if (aspect > 1.0f) {
+            h = d / aspect;
+        } else if (aspect < 1.0f) {
+            w = d * aspect;
+        }
+    }
+    DrawTex(a.tex, c.x - w * 0.5f, c.y - h * 0.5f, w, h, tint, false, alpha);
 }
 
 // ---------------------------------------------------------------------------

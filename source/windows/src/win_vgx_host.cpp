@@ -66,9 +66,8 @@ EGLContext g_ctx = EGL_NO_CONTEXT;
 int g_suffW = 0, g_suffH = 0;
 unsigned long long g_presented = 0;
 bool g_hookImpossible = false;
-// The options menu: the FPS counter's switch (-1: follow GXV_FPS_OVERLAY) and the picture-rate cap (30, 60, 120 or 240; 30
-// shows every other display copy, and the game's 60 Hz clock is the ceiling above it). Read on the render thread, set from the
-// game thread.
+// The options menu: the FPS counter's switch (-1: follow GXV_FPS_OVERLAY) and the picture-rate cap (30 or 60; 30 shows
+// every other display copy, 60 is the game's own clock). Read on the render thread, set from the game thread.
 std::atomic<int> g_fpsOverlay{-1};
 std::atomic<int> g_fpsLimit{0};
 
@@ -561,7 +560,7 @@ bool PresentDisplayCopy(unsigned efb, int x, int y, int w, int h) {
     g_suffH = winH;
     if (w <= 0 || h <= 0) return false;
 
-    // The options menu's 30 FPS limit: show every other display copy. 60/120/240 do not skip (the engine draws 60 pictures a
+    // The options menu's 30 FPS limit: show every other display copy. 60 does not skip (the engine draws 60 pictures a
     // second); returning true tells the back end the frame's EFB scene ended, as a presented picture would. This is presentation
     // only: the game keeps stepping on its own clock, so the skipped swap leaves the last picture on the display for one more
     // refresh.
@@ -743,7 +742,7 @@ extern "C" int win_get_fps_overlay(void) {
     return g_fpsOverlay.load(std::memory_order_relaxed);
 }
 extern "C" void win_set_fps_limit(int limit) {
-    if (limit != 30 && limit != 60 && limit != 120 && limit != 240) limit = 60;
+    if (limit != 30 && limit != 60) limit = 60;
     g_fpsLimit.store(limit, std::memory_order_relaxed);
 }
 extern "C" int win_get_fps_limit(void) {

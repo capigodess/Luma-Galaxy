@@ -11,8 +11,7 @@
 // (or a click on a pill) change it. Rows: windowed / fullscreen / borderless fullscreen, the Hor+ widescreen expansion on
 // screens wider than 16:9, internal resolution from the Wii's
 // own 640x456 up to 4K, the game's language (the disc's own texts, applied next time it opens), and the picture rate capped
-// to 30, 60, 120 or 240 fps. The game's own clock is 60 Hz, so above 60
-// the cap simply never engages. The anti-aliasing switch turns on the renderer's own whole-picture edge smoothing
+// to 30 or 60 fps (the game's own clock is 60 Hz, so those are the only rates that exist; 120 / 240 are not offered). The anti-aliasing switch turns on the renderer's own whole-picture edge smoothing
 // (GXV_EDGE_AA, vgx: FXAA-style, live).
 #include <math.h>
 #include <stdint.h>
@@ -110,9 +109,9 @@ const ResOption kRes[] = {
 };
 const int kResCount = static_cast<int>(sizeof(kRes) / sizeof(kRes[0]));
 
-// The picture-rate caps the row cycles. 30 shows every other display copy; the game's own 60 Hz clock is the ceiling, so 120
-// and 240 are offered as "uncapped" for players whose display and hardware can go faster.
-const int kFpsLimits[] = {30, 60, 120, 240};
+// The picture-rate caps the row cycles. The game runs its turns on a 60 Hz clock, so 60 is the ceiling and 30 shows every
+// other display copy; higher values (120, 240) could never change the rate and were removed.
+const int kFpsLimits[] = {30, 60};
 const int kFpsLimitCount = static_cast<int>(sizeof(kFpsLimits) / sizeof(kFpsLimits[0]));
 
 int FpsLimitIndex(int limit) {
