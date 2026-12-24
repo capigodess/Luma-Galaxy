@@ -100,6 +100,7 @@ unsigned WarmTotal() { return 0; }
 void WarmSliceStats(unsigned& slices, double& worstMs, double& totalMs) { slices = 0; worstMs = totalMs = 0.0; }
 void SetProgressPolicy(uint64_t, unsigned) {}
 void SetSkipDraws(bool) {}
+bool SkipDraws() { return false; }
 Stats GetStats() { return g_stats; }
 
 } // namespace backend

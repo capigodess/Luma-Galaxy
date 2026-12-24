@@ -414,58 +414,63 @@ void DrawFpsOverlay(int winW, int winH) {
     if (!g_fpsReady) InitFpsOverlay();
     if (!g_fpsReady || winW <= 0 || winH <= 0) return;
 
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
-    const uint64_t tick = static_cast<uint64_t>(now.QuadPart);
-    if (g_statLastPresent && tick > g_statLastPresent) {
-        const double gap = static_cast<double>(tick - g_statLastPresent) * g_qpcMs;
-        if (gap > g_statMaxMs) g_statMaxMs = gap;
-    }
-    g_statLastPresent = tick;
-    if (!g_statWindowStart) g_statWindowStart = tick;
-    ++g_statFrames;
-    const double elapsedMs = static_cast<double>(tick - g_statWindowStart) * g_qpcMs;
-    if (elapsedMs >= 1000.0) {
-        // The presents that really happened in the window, not a rounded guess:
-        // a hitch lengthens the window's time, so the rate drops with it.
-        const int fps = static_cast<int>(g_statFrames * 1000.0 / elapsedMs + 0.5);
-        const double avgMs = elapsedMs / static_cast<double>(g_statFrames);
-        const bool hitch = g_statMaxMs >= 40.0;
-        SampleProcessCounters();
-        // The same numbers in logs/game.log, so a hitch or a hot scene can be
-        // found in time order (the overlay only shows the current second).
-        if (port_log)
-            port_log("[stats] %d fps, %.1f ms a picture (worst %.1f), RAM %d MiB, CPU %d%%, GPU %d%% "
-                     "(%.0f %s, %.0f %s, %.0f %s)",
-                     fps, avgMs, g_statMaxMs, g_ramMb, g_cpuPercent, g_gpuPercent,
-                     g_gpuTop[0].pct, g_gpuTop[0].name, g_gpuTop[1].pct, g_gpuTop[1].name,
-                     g_gpuTop[2].pct, g_gpuTop[2].name);
-
-        char rate[40];
-        if (hitch)
-            std::snprintf(rate, sizeof(rate), "FPS %d  %dms!", fps, static_cast<int>(g_statMaxMs + 0.5));
-        else
-            std::snprintf(rate, sizeof(rate), "FPS %d  %dms", fps, static_cast<int>(avgMs + 0.5));
-        char line1[80];
-        if (g_ramMb >= 0) std::snprintf(line1, sizeof(line1), "%s  RAM %dM", rate, g_ramMb);
-        else std::snprintf(line1, sizeof(line1), "%s  RAM --", rate);
-        char line2[80];
-        if (g_cpuPercent >= 0 && g_gpuPercent >= 0)
-            std::snprintf(line2, sizeof(line2), "CPU %d%%  GPU %d%%", g_cpuPercent, g_gpuPercent);
-        else if (g_cpuPercent >= 0)
-            std::snprintf(line2, sizeof(line2), "CPU %d%%  GPU --", g_cpuPercent);
-        else
-            std::snprintf(line2, sizeof(line2), "CPU --  GPU --");
-
-        if (std::strcmp(line1, g_fpsLine1) != 0 || std::strcmp(line2, g_fpsLine2) != 0 || hitch != g_fpsWarn) {
-            std::snprintf(g_fpsLine1, sizeof(g_fpsLine1), "%s", line1);
-            std::snprintf(g_fpsLine2, sizeof(g_fpsLine2), "%s", line2);
-            g_fpsWarn = hitch;
-            RenderStatsTile();
+    // Only frames whose draws actually ran count: with GXV_SKIP_BEHIND the back end keeps presenting the
+    // previous EFB for the frames it cannot draw in time, and counting those repeats would pin the meter at
+    // the present rate (60) while the picture really updates at the drawing rate.
+    if (!vgx::backend::SkipDraws()) {
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        const uint64_t tick = static_cast<uint64_t>(now.QuadPart);
+        if (g_statLastPresent && tick > g_statLastPresent) {
+            const double gap = static_cast<double>(tick - g_statLastPresent) * g_qpcMs;
+            if (gap > g_statMaxMs) g_statMaxMs = gap;
         }
-        g_statWindowStart = tick;
-        g_statFrames = 0;
-        g_statMaxMs = 0.0;
+        g_statLastPresent = tick;
+        if (!g_statWindowStart) g_statWindowStart = tick;
+        ++g_statFrames;
+        const double elapsedMs = static_cast<double>(tick - g_statWindowStart) * g_qpcMs;
+        if (elapsedMs >= 1000.0) {
+            // The drawn frames in the window, not a rounded guess: time the back end spent skipping
+            // stretches the window, so the rate drops with it.
+            const int fps = static_cast<int>(g_statFrames * 1000.0 / elapsedMs + 0.5);
+            const double avgMs = elapsedMs / static_cast<double>(g_statFrames);
+            const bool hitch = g_statMaxMs >= 40.0;
+            SampleProcessCounters();
+            // The same numbers in logs/game.log, so a hitch or a hot scene can be
+            // found in time order (the overlay only shows the current second).
+            if (port_log)
+                port_log("[stats] %d fps, %.1f ms a picture (worst %.1f), RAM %d MiB, CPU %d%%, GPU %d%% "
+                         "(%.0f %s, %.0f %s, %.0f %s)",
+                         fps, avgMs, g_statMaxMs, g_ramMb, g_cpuPercent, g_gpuPercent,
+                         g_gpuTop[0].pct, g_gpuTop[0].name, g_gpuTop[1].pct, g_gpuTop[1].name,
+                         g_gpuTop[2].pct, g_gpuTop[2].name);
+
+            char rate[40];
+            if (hitch)
+                std::snprintf(rate, sizeof(rate), "FPS %d  %dms!", fps, static_cast<int>(g_statMaxMs + 0.5));
+            else
+                std::snprintf(rate, sizeof(rate), "FPS %d  %dms", fps, static_cast<int>(avgMs + 0.5));
+            char line1[80];
+            if (g_ramMb >= 0) std::snprintf(line1, sizeof(line1), "%s  RAM %dM", rate, g_ramMb);
+            else std::snprintf(line1, sizeof(line1), "%s  RAM --", rate);
+            char line2[80];
+            if (g_cpuPercent >= 0 && g_gpuPercent >= 0)
+                std::snprintf(line2, sizeof(line2), "CPU %d%%  GPU %d%%", g_cpuPercent, g_gpuPercent);
+            else if (g_cpuPercent >= 0)
+                std::snprintf(line2, sizeof(line2), "CPU %d%%  GPU --", g_cpuPercent);
+            else
+                std::snprintf(line2, sizeof(line2), "CPU --  GPU --");
+
+            if (std::strcmp(line1, g_fpsLine1) != 0 || std::strcmp(line2, g_fpsLine2) != 0 || hitch != g_fpsWarn) {
+                std::snprintf(g_fpsLine1, sizeof(g_fpsLine1), "%s", line1);
+                std::snprintf(g_fpsLine2, sizeof(g_fpsLine2), "%s", line2);
+                g_fpsWarn = hitch;
+                RenderStatsTile();
+            }
+            g_statWindowStart = tick;
+            g_statFrames = 0;
+            g_statMaxMs = 0.0;
+        }
     }
 
     const float scale = std::max(1.0f, static_cast<float>(winH) / 720.0f);

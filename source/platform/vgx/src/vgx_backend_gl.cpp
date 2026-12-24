@@ -10474,6 +10474,7 @@ void SetProgressPolicy(uint64_t startupFrames, unsigned afterMs) {
     g_progAfterMs = afterMs;
 }
 void SetSkipDraws(bool skip) { g_skipDraws = skip; }
+bool SkipDraws() { return g_skipDraws; }
 #if defined(GXV_DRAW_REJECT_COUNTERS) && GXV_DRAW_REJECT_COUNTERS
 void DrawRejectReport() {
     // PerfFrame calls this on the render owner, after Execute, at its existing log cadence.

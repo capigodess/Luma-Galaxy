@@ -149,17 +149,20 @@ bool EnsureSurface() {
 }
 
 // ---------------------------------------------------------------------------
-// The FPS tile's number, counted in the present hook.
+// The FPS tile's number. Only frames whose draws actually ran are counted: with
+// GXV_SKIP_BEHIND the back end keeps presenting the previous EFB for the frames
+// it cannot draw in time, and counting those repeats would pin the meter at the
+// present rate (60) while the picture really updates at the drawing rate.
 // ---------------------------------------------------------------------------
 int g_fpsShown = 0;
 
 uint64_t g_fpsWindow = 0;
 int g_fpsFrames = 0;
 
-int UpdateFps() {
+int UpdateFps(bool drew) {
     const uint64_t now = NowNs();
     if (!g_fpsWindow) g_fpsWindow = now;
-    ++g_fpsFrames;
+    if (drew) ++g_fpsFrames;
     const double elapsed = static_cast<double>(now - g_fpsWindow) * 1e-9;
     if (elapsed >= 0.5) {
         g_fpsShown = static_cast<int>(g_fpsFrames / elapsed + 0.5);
@@ -224,9 +227,8 @@ bool PresentDisplayCopy(unsigned efb, int x, int y, int w, int h) {
     }
 
     const bool showFps = FpsOverlayWanted();
-    const int fps = showFps ? UpdateFps() : 0;
-    if (!showFps) UpdateFps();
-    android_touch_draw(winW, winH, android_touch_has_message() ? 0 : 1, showFps ? 1 : 0, fps);
+    const int fps = UpdateFps(!vgx::backend::SkipDraws());
+    android_touch_draw(winW, winH, android_touch_has_message() ? 0 : 1, showFps ? 1 : 0, showFps ? fps : 0);
 
     if (!eglSwapBuffers(g_dpy, g_surf)) {
         const EGLint err = eglGetError();

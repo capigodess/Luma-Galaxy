@@ -561,6 +561,10 @@ bool DebugRungFits(int rung, double& needMiB, double& freeMiB, int& current, dou
 // Host-harness fast-forward: while set, draw commands are dropped (uploads,
 // shader compiles, copies and clears still run).
 void SetSkipDraws(bool skip);
+// Whether the frame being executed is having its draw commands dropped
+// (SetSkipDraws). The host's FPS meter reads it from the present hook so that
+// the repeated pictures presented during a skip do not count as new frames.
+bool SkipDraws();
 #if defined(GXV_DRAW_REJECT_COUNTERS) && GXV_DRAW_REJECT_COUNTERS
 void DrawRejectReport();
 #endif
